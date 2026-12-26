@@ -20,7 +20,7 @@ import net.minecraftforge.items.ItemHandlerHelper;
 import net.minecraftforge.registries.ForgeRegistries;
 
 /** Bounded, explicit block harvesting. Breaks via normal Forge survival interaction. */
-final class HarvestWork {
+final class HarvestWork implements GatherJob {
     static final int MAX_RADIUS=GatherScan.MAX_RADIUS, MAX_COUNT=128;
     private final boolean wood;
     private final String dimension,filter;
@@ -56,9 +56,9 @@ final class HarvestWork {
         category=TagKey.m_203882_(Registries.f_256747_,new ResourceLocation("minecraft",wood?"logs":"mineable/pickaxe"));
     }
     static String normalizeFilter(String value) {return value.equalsIgnoreCase("logs")?"#minecraft:logs":value;}
-    static boolean isTool(ItemStack s) { return !s.m_41619_() && (s.canPerformAction(ToolActions.AXE_DIG)||s.canPerformAction(ToolActions.PICKAXE_DIG)); }
+    static boolean isTool(ItemStack s) { return !s.m_41619_() && (s.canPerformAction(ToolActions.AXE_DIG)||s.canPerformAction(ToolActions.PICKAXE_DIG)||s.canPerformAction(ToolActions.SHOVEL_DIG)||s.canPerformAction(ToolActions.HOE_DIG)||s.canPerformAction(ToolActions.SHEARS_DIG)); }
     private boolean usable(ItemStack s) { return !s.m_41619_() && s.canPerformAction(wood?ToolActions.AXE_DIG:ToolActions.PICKAXE_DIG); }
-    String status(ItemStack s) {
+    public String status(ItemStack s) {
         return (!usable(s)||needsBetterTool?"WAIT_TOOL":target==null?"SEARCH "+scan.progress()+"/"+scan.total()+" chunks": "GATHER "+(wood?"wood":"mine"))+" "+done+"/"+limit+(wood?" trees":" blocks")+"; "+filter;
     }
     private boolean filterState(BlockState state) {
@@ -81,7 +81,7 @@ final class HarvestWork {
         }
         return false; // no free slots or partially filled stacks
     }
-    void suspendPath(LogisticsBot bot){
+    public void suspendPath(LogisticsBot bot){
         longRoute.reset();stand=null;triedStands.clear();approach=0;bot.m_21573_().m_26573_();
     }
     private boolean recoverOverflow(LogisticsBot bot,ServerLevel l){
@@ -97,7 +97,7 @@ final class HarvestWork {
     private void resetTarget(LogisticsBot bot) {
         longRoute.reset();target=null;tree=null;treeAttempts=0;stand=null;triedStands.clear();previous=null;progress=approach=0;bot.m_21573_().m_26573_();
     }
-    void tick(LogisticsBot bot,ServerLevel level,ServerPlayer player) {
+    public void tick(LogisticsBot bot,ServerLevel level,ServerPlayer player) {
         if(!BotDatabase.dimension(level).equals(dimension)) {bot.fail(player,"Gather area is in another dimension");return;}
         if(!pendingDrops.isEmpty()&&!recoverOverflow(bot,level)){bot.startGatherUnload(player);return;}
         if(!cargoSpace(bot)){bot.startGatherUnload(player);return;}

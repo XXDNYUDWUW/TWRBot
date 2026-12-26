@@ -1,3 +1,13 @@
+# TWR Bot 0.10.0
+
+- Finite tunnel (length 1-128, width 1/3/5, height 2-4) and cuboid clear (max 32768 blocks) jobs, with queued and direct execution.
+- Normal survival breaking, non-woodcutting single-block TreeChop mode, tool checks, cargo collection and automatic unload.
+- Interactive vanilla inventory for nearby owned bots; 27 cargo slots and a restricted tool slot at bottom left. The bot pauses while its owner uses the inventory.
+- Two-click confirmation to clear pending queue tasks; command requires explicit confirm.
+- Fixed direct delivery to a named storage group. Menu protocol 7.
+
+---
+
 # TWR Bot 0.9.1
 
 - Split worker creation into its own console tab. The Bots tab now contains only management controls.

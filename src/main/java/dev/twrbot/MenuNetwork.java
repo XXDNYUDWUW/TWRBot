@@ -12,9 +12,9 @@ import net.minecraftforge.network.simple.SimpleChannel;
 
 /** GUI protocol: read-only owner snapshots + validated actions, never arbitrary commands. */
 final class MenuNetwork {
-    static final String PROTOCOL="6";
+    static final String PROTOCOL="7";
     private static final int MAX_WAREHOUSES=256;
-    private static final Set<String> ACTIONS=Set.of("summon","recall","purge","follow","stay","dismiss","kill","haul","deliver","recover","sort","warehouse","gather","equip","unequip","queue","group");
+    private static final Set<String> ACTIONS=Set.of("summon","recall","purge","follow","stay","dismiss","kill","haul","deliver","recover","sort","warehouse","gather","equip","unequip","queue","group","tunnel","clear","inventory");
     private static SimpleChannel CHANNEL;
     record Request() {}
     record Action(String name,String args) {}

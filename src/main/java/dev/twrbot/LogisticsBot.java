@@ -31,7 +31,7 @@ public final class LogisticsBot extends PathfinderMob {
     private final LongRoute longRoute=new LongRoute();
     final TaskQueue queue=new TaskQueue();
     ItemStack tool=ItemStack.f_41583_;
-    private HarvestWork gather;
+    private GatherJob gather;
     private GatherService gatherService;
     private DepositSession deposit;
     private int serviceSteps,returnAttempts;
@@ -49,6 +49,13 @@ public final class LogisticsBot extends PathfinderMob {
     }
     void assign(UUID owner,String name) {
         this.owner=owner; botName=name; m_6593_(Component.m_237113_("Bot: "+name)); m_20340_(true);
+    }
+    @Override protected net.minecraft.world.InteractionResult m_6071_(net.minecraft.world.entity.player.Player p,net.minecraft.world.InteractionHand hand){
+        if(hand==net.minecraft.world.InteractionHand.MAIN_HAND&&p instanceof ServerPlayer server&&owner!=null&&owner.equals(p.m_20148_())){
+            if(m_20238_(p.m_20182_())<=16)BotInventory.open(this,server);
+            return net.minecraft.world.InteractionResult.SUCCESS;
+        }
+        return super.m_6071_(p,hand);
     }
     boolean empty() {
         for(int i=0;i<cargo.getSlots();i++) if(!cargo.getStackInSlot(i).m_41619_()) return false;
@@ -70,7 +77,7 @@ public final class LogisticsBot extends PathfinderMob {
     }
     private void clearMotion() { gather=null;gatherService=null;deposit=null;longRoute.reset();mode=Mode.IDLE; m_21573_().m_26573_(); }
     void stop() { clearMotion(); queue.pause(); }
-    void gather(HarvestWork job) {
+    void gather(GatherJob job) {
         // Gathering may append to existing cargo; the work loop checks remaining capacity.
         clearMotion(); gather=job; mode=Mode.GATHER; ticks=0;
     }
@@ -243,6 +250,7 @@ public final class LogisticsBot extends PathfinderMob {
         if(!(m_20193_() instanceof ServerLevel level) || owner==null) return;
         chunkTicket.update(this,level,TwrBot.KEEP_CHUNKS.get() && level.m_7654_().m_6846_().m_11259_(owner)!=null);
         if(++positionTicks%20==0) remember(level);
+        if(BotInventory.opened(this,level.m_7654_().m_6846_().m_11259_(owner))){m_21573_().m_26573_();return;}
         if(mode==Mode.IDLE) {
             if(positionTicks%10==0 && queue.next()!=null) {
                 var p=level.m_7654_().m_6846_().m_11259_(owner);

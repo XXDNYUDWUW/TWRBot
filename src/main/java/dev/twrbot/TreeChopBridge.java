@@ -44,6 +44,12 @@ final class TreeChopBridge {
         var tree=new Tree(logs,Set.copyOf(leaves),root,new AABB(minX-2,minY-2,minZ-2,maxX+3,maxY+3,maxZ+3));
         return tree.permitted(l,p)?tree:null;
     }
+    static boolean breakSingle(ServerPlayer fake,BlockPos pos){
+        if(!(fake instanceof ChoppingEntity entity))throw new IllegalStateException("TreeChop player integration unavailable");
+        var old=entity.getChopData();
+        entity.setChopData(new SyncedChopData(new ChopSettings().setChoppingEnabled(false).setFellingEnabled(false)));
+        try{return fake.f_8941_.m_9280_(pos);}finally{entity.setChopData(old);}
+    }
     /** Forge BreakEvent is still dispatched; TreeChop may cancel vanilla break after a successful chop. */
     static boolean breakOnce(ServerPlayer fake,BlockPos pos,boolean wood){
         if(!wood)return fake.f_8941_.m_9280_(pos);

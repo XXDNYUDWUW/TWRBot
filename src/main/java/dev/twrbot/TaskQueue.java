@@ -7,9 +7,9 @@ final class TaskQueue {
     static final int MAX=16;
     record Task(String action,String args) {
         Task {
-            if(!Set.of("haul","sort","deliver","gather").contains(action)) throw new IllegalArgumentException("Unsupported queued task");
+            if(!Set.of("haul","sort","deliver","gather","tunnel","clear").contains(action)) throw new IllegalArgumentException("Unsupported queued task");
             int n=args.trim().split("\\s+").length;
-            int expected=switch(action){case "haul"->4;case "sort","deliver"->1;case "gather"->7;default->-1;};
+            int expected=switch(action){case "haul"->4;case "sort","deliver"->1;case "gather","tunnel"->7;case "clear"->6;default->-1;};
             if(args.isBlank() || args.length()>512 || n!=expected || args.indexOf('\r')>=0 || args.indexOf('\n')>=0) throw new IllegalArgumentException("Invalid queued task arguments");
         }
         String summary() { return action+" "+args; }

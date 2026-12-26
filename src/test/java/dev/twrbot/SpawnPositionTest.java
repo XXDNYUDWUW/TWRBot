@@ -43,7 +43,7 @@ public final class SpawnPositionTest {
         check(calls("dev/twrbot/BotRecall.class","remove",null).stream().anyMatch(s->s.startsWith("m_8438_(")));
         System.out.println("12 spawn/recall placement and SRG bytecode regression checks passed.");
         var views=calls("dev/twrbot/LogisticsScreen.class","rebuild",null);
-        for(String view:List.of("buildGroups","buildWarehouse","buildNewBot","buildBots","buildGather","buildQueue","buildDetails"))
+        for(String view:List.of("buildGroups","buildWarehouse","buildNewBot","buildExcavation","buildBots","buildGather","buildQueue","buildDetails"))
             check(views.contains(view+"()V"));
         check(!calls("dev/twrbot/LogisticsScreen.class","buildBots",null).contains("canSummon()Z"));
         check(calls("dev/twrbot/LogisticsScreen.class","buildNewBot",null).stream().anyMatch(v->v.startsWith("field(")));
@@ -55,8 +55,11 @@ public final class SpawnPositionTest {
         check(calls(bot,"blockGather",null).contains("pause()V"));
         check(calls(bot,"resumeQueue",null).contains("resume()V"));
         check(calls("dev/twrbot/HarvestWork.class","tick",null).stream().anyMatch(v->v.startsWith("startGatherUnload(")));
+        check(calls("dev/twrbot/ExcavationWork.class","tick",null).stream().anyMatch(v->v.startsWith("breakSingle(")));
+        check(calls("dev/twrbot/ExcavationWork.class","tick",null).stream().anyMatch(v->v.startsWith("startGatherUnload(")));
+        check(calls("dev/twrbot/BotInventory.class","open",null).stream().anyMatch(v->v.startsWith("m_5893_(")));
         System.out.println("Gather permits existing cargo; haul/sort remain guarded; overflow invokes service, failures pause queue.");
-        System.out.println("7 menu view wiring checks and live item-group rule resolution check passed.");
+        System.out.println("8 menu view wiring checks and live item-group rule resolution check passed.");
     }
 }
 

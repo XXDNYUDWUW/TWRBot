@@ -17,7 +17,7 @@ public final class LogisticsScreen extends Screen {
     private boolean groupView=false,storageGroupView=false,groupDeleteConfirm=false;
     private String groupName="",groupMembers="",selectedGroup="";
     private EditBox gn,gm;private Button groupSave,groupRemove,defaultBtn,clearDefaultBtn;
-    private boolean gatherView=false,queueView=false,queueMode=false,wood=false,killConfirm=false;
+    private boolean excavationView=false,clearArea=false,clearConfirm=false,gatherView=false,queueView=false,queueMode=false,wood=false,killConfirm=false;
     private boolean newBotView=false,warehouseTab=false, detailView=false, input=false, requested=false, compact=false;
     private int x,y,w,h,left,right,rw,page,ticks,rows,pendingSince;
     private String pendingBot="", selectedBot="", selectedWarehouse="", source="", target="";
@@ -25,7 +25,13 @@ public final class LogisticsScreen extends Screen {
     private String message="Waiting for server...";
     private EditBox name,px,py,pz,rules,botName,item,count;
     private Button role,srcBtn,dstBtn,sortBtn,deliverBtn,haulBtn,followBtn,stayBtn,recoverBtn,dismissBtn,saveBtn,removeBtn;
-    private Button prev,next,summon,recallBtn,detailBtn,gatherBtn,queueToggle,queueListBtn,killBtn,workKind,workStart,equipBtn,unequipBtn,resumeBtn,pauseBtn,clearBtn;
+    private Button excavateBtn,inventoryBtn,excavationStart,prev,next,summon,recallBtn,detailBtn,gatherBtn,queueToggle,queueListBtn,killBtn,workKind,workStart,equipBtn,unequipBtn,resumeBtn,pauseBtn,clearBtn;
+    private String exX="",exY="",exZ="",exX2="",exY2="",exZ2="",exLength="16",exWidth="3",exHeight="2";
+    private int exDirection=0;
+    private static final String[] DIRECTIONS={"north","east","south","west"};
+    private List<EditBox> excavationFields=List.of();
+    private List<String> confirmedTasks=List.of();
+    private String confirmedBot="";
     private String workX="",workY="",workZ="",workRadius="16",workFilter="minecraft:coal_ore",workCount="32";
     private String mineFilter="minecraft:coal_ore",woodFilter="#minecraft:logs";
     private boolean autoSearch=true;
@@ -51,11 +57,30 @@ public final class LogisticsScreen extends Screen {
                 org.slf4j.LoggerFactory.getLogger(LogisticsScreen.class).warn("Cannot read gather preferences; original preserved",ex);
             }
         }
+        if(looked!=null){setExcavationPosition(looked,false);setExcavationPosition(looked,true);}
         if(looked!=null && workX.isBlank() && workY.isBlank() && workZ.isBlank())setWorkPosition(looked);
     }
     private static Component c(String value) {
         String key=switch(value) {
             case "No summon response" -> "screen.twrbot.no_summon_response";
+            case "Excavate" -> "screen.twrbot.excavate";
+            case "Tunnel" -> "screen.twrbot.tunnel";
+            case "Clear area" -> "screen.twrbot.clear_area";
+            case "Inventory" -> "screen.twrbot.inventory";
+            case "Confirm clear" -> "screen.twrbot.confirm_clear";
+            case "Click again to clear pending tasks" -> "screen.twrbot.confirm_clear_hint";
+            case "Start / corner A (X Y Z)" -> "screen.twrbot.excavation_start";
+            case "Corner B (X Y Z)" -> "screen.twrbot.excavation_end";
+            case "Length / width / height" -> "screen.twrbot.excavation_size";
+            case "Looked A" -> "screen.twrbot.looked_a";
+            case "Looked B" -> "screen.twrbot.looked_b";
+            case "north" -> "screen.twrbot.north";
+            case "east" -> "screen.twrbot.east";
+            case "south" -> "screen.twrbot.south";
+            case "west" -> "screen.twrbot.west";
+            case "Clear max 32768 blocks" -> "screen.twrbot.clear_max";
+            case "Tunnel L 1-128 / W 1,3,5 / H 2-4" -> "screen.twrbot.tunnel_limits";
+            case "Stand within four blocks" -> "screen.twrbot.inventory_distance";
             case "New bot" -> "screen.twrbot.new_bot";
             case "[ New bot ]" -> "screen.twrbot.new_bot_active";
             case "Choose from the list" -> "screen.twrbot.choose_bot";
@@ -214,21 +239,21 @@ public final class LogisticsScreen extends Screen {
             button(groupView&&storageGroupView?"Warehouses":"Storage groups",x+8,y+h-64,left-9,()->{boolean next=!(groupView&&storageGroupView);groupView=storageGroupView=next;page=0;newGroup();});
             if(groupView)buildGroups();else buildWarehouse();
         } else {
-            gatherBtn=button("Gather",x+8,y+h-110,left-9,()->{gatherView=true;detailView=queueView=false;rebuild();});
+            gatherBtn=button("Gather",x+8,y+h-110,left-9,()->{gatherView=true;detailView=queueView=excavationView=false;clearConfirm=false;rebuild();});
             queueToggle=button(queueMode?"Queue: ON":"Queue: OFF",x+8,y+h-87,left-9,()->{queueMode=!queueMode;update();});
-            queueListBtn=button("Task queue",x+8,y+h-64,left-9,()->{queueView=true;gatherView=detailView=false;queuePage=0;rebuild();});
-            if(gatherView)buildGather();else if(queueView)buildQueue();else if(detailView)buildDetails();else buildBots();
+            queueListBtn=button("Task queue",x+8,y+h-64,left-9,()->{queueView=true;gatherView=detailView=excavationView=false;clearConfirm=false;queuePage=0;rebuild();});
+            if(excavationView)buildExcavation();else if(gatherView)buildGather();else if(queueView)buildQueue();else if(detailView)buildDetails();else buildBots();
         }
         update();
     }
     private void changeTab(boolean ware) {
         if(newBotView||ware!=warehouseTab){
-            newBotView=false;warehouseTab=ware;groupView=storageGroupView=detailView=gatherView=queueView=false;page=0;rebuild();
+            newBotView=false;warehouseTab=ware;groupView=storageGroupView=detailView=gatherView=queueView=excavationView=false;clearConfirm=false;page=0;rebuild();
         }
     }
     private void openNewBot(){
         if(newBotView)return;
-        newBotView=true;warehouseTab=groupView=storageGroupView=detailView=gatherView=queueView=false;
+        newBotView=true;warehouseTab=groupView=storageGroupView=detailView=gatherView=queueView=excavationView=false;clearConfirm=false;
         page=0;rebuild();
     }
     private boolean nameExists(String candidate){
@@ -269,6 +294,9 @@ public final class LogisticsScreen extends Screen {
             if(requireBot() && !source.isBlank() && !target.isBlank() && !draftItem.isBlank() && !draftCount.isBlank())
                 performWork("haul",source+" "+target+" "+draftItem+" "+draftCount);
         });
+        int half=(rw-4)/2;
+        excavateBtn=button("Excavate",right,y+191,half,()->{excavationView=true;gatherView=queueView=detailView=false;rebuild();});
+        inventoryBtn=button("Inventory",right+half+4,y+191,half,()->botAction("inventory"));
     }
     private void recall() {
         if(bot()!=null) perform("recall",selectedBot);
@@ -281,7 +309,8 @@ public final class LogisticsScreen extends Screen {
             if(!killConfirm){killConfirm=true;update();message="Click again to destroy bot and drop inventory";return;}
             killConfirm=false;perform("purge",selectedBot);
         });
-        button("Back",right,y+231,rw,()->{detailView=false;killConfirm=false;rebuild();});
+        inventoryBtn=button("Inventory",right,y+231,half,()->botAction("inventory"));
+        button("Back",right+half+4,y+231,half,()->{detailView=false;killConfirm=false;rebuild();});
     }
     private void setWorkPosition(BlockPos p) {
         workX=Integer.toString(p.m_123341_());workY=Integer.toString(p.m_123342_());workZ=Integer.toString(p.m_123343_());
@@ -320,8 +349,7 @@ public final class LogisticsScreen extends Screen {
         wc=field(wood?"Trees 1-128":"Count 1-128",workCount,right+half+4,y+140,half,3,v->workCount=v);
         wf=field("Block ID / #tag",workFilter,right,y+172,rw-24,256,this::setWorkFilter);
         button("...",right+rw-20,y+172,20,()->pickItem(false,true));
-        equipBtn=button("Give tool",right,y+195,half,()->botAction("equip"));
-        unequipBtn=button("Take tool",right+half+4,y+195,half,()->botAction("unequip"));
+        equipBtn=button("Inventory",right,y+195,rw,()->botAction("inventory"));
         workStart=button("Start",right,y+218,half,()->{
             if(!requireBot())return;
             try {
@@ -334,14 +362,50 @@ public final class LogisticsScreen extends Screen {
         });
         button("Back",right+half+4,y+218,half,()->{saveGather();gatherView=false;rebuild();});
     }
+    private void setExcavationPosition(BlockPos p,boolean second){
+        String a=Integer.toString(p.m_123341_()),b=Integer.toString(p.m_123342_()),c=Integer.toString(p.m_123343_());
+        if(second){exX2=a;exY2=b;exZ2=c;}else{exX=a;exY=b;exZ=c;}
+    }
+    private void buildExcavation(){
+        int half=(rw-4)/2,third=(rw-8)/3;
+        button(clearArea?"Clear area":"Tunnel",right,y+76,half,()->{clearArea=!clearArea;rebuild();});
+        button(clearArea?"Looked B":DIRECTIONS[exDirection],right+half+4,y+76,half,()->{
+            if(clearArea){if(looked!=null)setExcavationPosition(looked,true);}else exDirection=(exDirection+1)%4;rebuild();
+        });
+        var fields=new ArrayList<EditBox>();
+        fields.add(field("X",exX,right,y+108,third,12,v->exX=v));
+        fields.add(field("Y",exY,right+third+4,y+108,third,12,v->exY=v));
+        fields.add(field("Z",exZ,right+2*(third+4),y+108,rw-2*(third+4),12,v->exZ=v));
+        fields.add(field(clearArea?"X":"L",clearArea?exX2:exLength,right,y+140,third,12,v->{if(clearArea)exX2=v;else exLength=v;}));
+        fields.add(field(clearArea?"Y":"W",clearArea?exY2:exWidth,right+third+4,y+140,third,12,v->{if(clearArea)exY2=v;else exWidth=v;}));
+        fields.add(field(clearArea?"Z":"H",clearArea?exZ2:exHeight,right+2*(third+4),y+140,rw-2*(third+4),12,v->{if(clearArea)exZ2=v;else exHeight=v;}));
+        excavationFields=List.copyOf(fields);
+        button("Looked A",right,y+174,half,()->{if(looked!=null){setExcavationPosition(looked,false);rebuild();}});
+        inventoryBtn=button("Inventory",right+half+4,y+174,half,()->botAction("inventory"));
+        excavationStart=button("Start",right,y+205,half,()->{
+            if(!requireBot())return;
+            String action=clearArea?"clear":"tunnel";
+            String args=exX+" "+exY+" "+exZ+" "+(clearArea?exX2+" "+exY2+" "+exZ2:DIRECTIONS[exDirection]+" "+exLength+" "+exWidth+" "+exHeight);
+            try{BotCommands.excavation(action,args.split(" "));}catch(IllegalArgumentException e){message=e.getMessage();return;}
+            performWork(action,args);
+        });
+        button("Back",right+half+4,y+205,half,()->{excavationView=false;rebuild();});
+    }
     private void buildQueue() {
         int half=(rw-4)/2;
         button("<",right,y+145,half,()->{queuePage=Math.max(0,queuePage-1);});
         button(">",right+half+4,y+145,half,()->{var b=bot();if(b!=null && (queuePage+1)*4<b.tasks().size())queuePage++;});
         resumeBtn=button("Resume",right,y+168,half,()->perform("queue",selectedBot+" resume"));
         pauseBtn=button("Pause",right+half+4,y+168,half,()->perform("queue",selectedBot+" pause"));
-        clearBtn=button("Clear queue",right,y+191,half,()->perform("queue",selectedBot+" clear"));
-        button("Back",right+half+4,y+191,half,()->{queueView=false;rebuild();});
+        clearBtn=button("Clear queue",right,y+191,half,()->{
+            var b=bot();if(b==null||b.tasks().isEmpty())return;
+            if(!clearConfirm||!confirmedBot.equals(selectedBot)||!confirmedTasks.equals(b.tasks())){
+                confirmedBot=selectedBot;confirmedTasks=List.copyOf(b.tasks());clearConfirm=true;
+                message="Click again to clear pending tasks";update();return;
+            }
+            clearConfirm=false;perform("queue",selectedBot+" clear confirm");update();
+        });
+        button("Back",right+half+4,y+191,half,()->{queueView=false;clearConfirm=false;rebuild();});
     }
     private void performWork(String action,String args) {
         if(queueMode)perform("queue",selectedBot+" add "+action+" "+args);
@@ -478,7 +542,7 @@ public final class LogisticsScreen extends Screen {
         } else if(warehouseTab && !groupView && i<snapshot.warehouses().size()) {
             var r=snapshot.warehouses().get(i);selectedWarehouse=r.name();draftName=r.name();input=r.input();
             draftRules=r.rules();setDraftPosition(r.pos());rebuild();
-        } else if(!warehouseTab && i<snapshot.bots().size()) { selectedBot=snapshot.bots().get(i).name();killConfirm=false;queuePage=0;update(); }
+        } else if(!warehouseTab && i<snapshot.bots().size()) { selectedBot=snapshot.bots().get(i).name();killConfirm=false;clearConfirm=false;queuePage=0;update(); }
     }
     private boolean validName(String value) {
         if(!value.matches("[A-Za-z0-9_-]{1,32}")) { message="Name: 1-32 letters, numbers, _ or -";return false; }
@@ -536,19 +600,24 @@ public final class LogisticsScreen extends Screen {
         boolean recallAvailable=b!=null && snapshot!=null && b.dimension().equals(snapshot.dimension()) && (b.loaded()||b.pos()!=null);
         queueToggle.m_93666_(c(queueMode?"Queue: ON":"Queue: OFF"));
         gatherBtn.f_93623_=queueListBtn.f_93623_=b!=null;
-        if(gatherView) {
+        if(excavationView){
+            excavationStart.f_93623_=local;inventoryBtn.f_93623_=local;
+        }else if(gatherView) {
             workKind.m_93666_(c(wood?"Wood":"Mine"));autoBtn.m_93666_(c(autoSearch?"Auto search":"Fixed center"));
             for(EditBox box:List.of(wx,wy,wz)){box.f_93623_=!autoSearch;box.m_94190_(!autoSearch);}
-            workStart.f_93623_=equipBtn.f_93623_=unequipBtn.f_93623_=local;
+            workStart.f_93623_=equipBtn.f_93623_=local;
         } else if(queueView) {
             if(b!=null)queuePage=Math.min(queuePage,Math.max(0,(b.tasks().size()-1)/4));
-            resumeBtn.f_93623_=pauseBtn.f_93623_=clearBtn.f_93623_=local;
+            if(b==null||!confirmedBot.equals(selectedBot)||!confirmedTasks.equals(b.tasks()))clearConfirm=false;
+            resumeBtn.f_93623_=pauseBtn.f_93623_=local;
+            clearBtn.f_93623_=local&&!b.tasks().isEmpty();
+            clearBtn.m_93666_(c(clearConfirm?"Confirm clear":"Clear queue"));
         } else if(detailView) {
-            recallBtn.f_93623_=recallAvailable;killBtn.f_93623_=b!=null;
+            recallBtn.f_93623_=recallAvailable;killBtn.f_93623_=b!=null;inventoryBtn.f_93623_=local;
             killBtn.m_93666_(c(killConfirm?"Confirm kill":b!=null && !b.local()?"Remove record":"Kill bot"));
         } else {
             followBtn.f_93623_=stayBtn.f_93623_=recoverBtn.f_93623_=dismissBtn.f_93623_=local;
-            recallBtn.f_93623_=recallAvailable;detailBtn.f_93623_=b!=null;
+            recallBtn.f_93623_=recallAvailable;detailBtn.f_93623_=b!=null;excavateBtn.f_93623_=b!=null;inventoryBtn.f_93623_=local;
             var sourceRow=warehouse(source);var targetRow=warehouse(target);
             boolean sourceOk=sourceRow!=null && sourceRow.dimension().equals(snapshot.dimension());
             boolean targetOk=snapshot!=null&&(target.startsWith("@")?snapshot.storageGroups().stream().anyMatch(g->("@"+g.name()).equals(target)):targetRow!=null&&!targetRow.input()&&targetRow.dimension().equals(snapshot.dimension()));
@@ -569,6 +638,7 @@ public final class LogisticsScreen extends Screen {
             if(newBotView){botName.m_94120_();}
             else if(warehouseTab && groupView) {gn.m_94120_();gm.m_94120_();}
             else if(warehouseTab) { name.m_94120_(); px.m_94120_(); py.m_94120_(); pz.m_94120_(); rules.m_94120_(); }
+            else if(excavationView){for(EditBox box:excavationFields)box.m_94120_();}
             else if(gatherView) {wx.m_94120_();wy.m_94120_();wz.m_94120_();wr.m_94120_();wf.m_94120_();wc.m_94120_();}
             else if(!detailView && !queueView) { item.m_94120_(); count.m_94120_(); }
         }
@@ -594,7 +664,7 @@ public final class LogisticsScreen extends Screen {
             if(warehouseTab && groupView && gm.m_93696_()){addGroupMember();return true;}
             if(warehouseTab && !groupView && rules.m_93696_()){pickItem(true,false);return true;}
             if(gatherView && wf.m_93696_()){pickItem(false,true);return true;}
-            if(!newBotView && !warehouseTab && !detailView && !gatherView && !queueView && item.m_93696_()){pickItem(false,false);return true;}
+            if(!newBotView && !warehouseTab && !detailView && !gatherView && !queueView && !excavationView && item.m_93696_()){pickItem(false,false);return true;}
         }
         if(MenuKeys.OPEN.m_90832_(key,scan)) { m_7379_(); return true; }
         return super.m_7933_(key,scan,modifiers);
@@ -663,7 +733,11 @@ public final class LogisticsScreen extends Screen {
             var b=bot();
             label(g,b==null?"Select a bot":b.name(),right,y+50,ACCENT,rw);
             if(!gatherView)label(g,b==null?"Choose from the list":b.status(),right,y+63,MUTED,rw);
-            if(gatherView){
+            if(excavationView){
+                label(g,"Start / corner A (X Y Z)",right,y+98,MUTED,rw);
+                label(g,clearArea?"Corner B (X Y Z)":"Length / width / height",right,y+130,MUTED,rw);
+                label(g,clearArea?"Clear max 32768 blocks":"Tunnel L 1-128 / W 1,3,5 / H 2-4",right,y+162,MUTED,rw);
+            }else if(gatherView){
                 if(h>=285&&snapshot!=null)label(g,tr("default_storage",snapshot.defaultStorage().isBlank()?"-":snapshot.defaultStorage()),right,y+243,MUTED,rw);
                 label(g,b==null?"Select a bot":"Tool: "+(b.tool().isBlank()?"-":b.tool())+" | "+b.status(),right,y+63,MUTED,rw);
                 int third=(rw-8)/3,half=(rw-4)/2;

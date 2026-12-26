@@ -19,7 +19,7 @@ public final class BotCommands {
     private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(BotCommands.class);
     @SubscribeEvent public static void register(RegisterCommandsEvent e) {
         var root=Commands.m_82127_("twrnpc");
-        for(String action:List.of("summon","recall","purge","follow","stay","dismiss","kill","haul","deliver","recover","sort","warehouse","gather","equip","unequip","queue","group")) {
+        for(String action:List.of("summon","recall","purge","follow","stay","dismiss","kill","haul","deliver","recover","sort","warehouse","gather","equip","unequip","queue","group","tunnel","clear","inventory")) {
             root.then(Commands.m_82127_(action).then(Commands.m_82129_("args",StringArgumentType.greedyString())
                 .suggests((c,b)->suggest(c,b,action))
                 .executes(c->run(c,action,StringArgumentType.getString(c,"args")))));
@@ -66,7 +66,9 @@ public final class BotCommands {
         }
         else if(idx==0 && !action.equals("summon"))options=db.bots(owner).values().stream().map(BotDatabase.Bot::name).toList();
         else if(action.equals("queue") && idx==1)options=List.of("add","resume","pause","clear","list");
-        else if(action.equals("queue") && idx==2 && words[1].equals("add"))options=List.of("gather","haul","sort","deliver");
+        else if(action.equals("queue") && idx==2 && words[1].equals("add"))options=List.of("gather","haul","sort","deliver","tunnel","clear");
+        else if(action.equals("queue") && idx==2 && words[1].equals("clear"))options=List.of("confirm");
+        else if(action.equals("tunnel") && idx==4)options=List.of("north","south","east","west");
         else if(action.equals("gather") && idx==1)options=List.of("mine","wood");
         else if((action.equals("haul") && (idx==1 || idx==2)) || ((action.equals("sort")||action.equals("deliver")) && idx==1)
             || (action.equals("queue") && idx>=3 && (words[2].equals("haul") && idx<=4 || (words[2].equals("sort")||words[2].equals("deliver")) && idx==3)))
@@ -189,9 +191,9 @@ public final class BotCommands {
                     }
                 }
                 default -> {
-                    int n=action.equals("gather")?8:action.equals("haul")?5:(action.equals("deliver") || action.equals("sort"))?2:1;
+                    int n=action.equals("gather")||action.equals("tunnel")?8:action.equals("clear")?7:action.equals("haul")?5:(action.equals("deliver") || action.equals("sort"))?2:1;
                     if(action.equals("queue")) { if(a.length<2)throw new IllegalArgumentException("queue BOT add|resume|pause|clear|list"); }
-                    else need(a,n,action.equals("gather")?"gather BOT mine|wood X Y Z RADIUS BLOCK_ID_OR_TAG COUNT":action.equals("haul")?"haul BOT SOURCE TARGET ITEM COUNT":action.equals("deliver")?"deliver BOT TARGET":action.equals("sort")?"sort BOT INPUT":action+" BOT");
+                    else need(a,n,action.equals("tunnel")?"tunnel BOT X Y Z DIRECTION LENGTH WIDTH HEIGHT":action.equals("clear")?"clear BOT X1 Y1 Z1 X2 Y2 Z2":action.equals("gather")?"gather BOT mine|wood X Y Z RADIUS BLOCK_ID_OR_TAG COUNT":action.equals("haul")?"haul BOT SOURCE TARGET ITEM COUNT":action.equals("deliver")?"deliver BOT TARGET":action.equals("sort")?"sort BOT INPUT":action+" BOT");
                     UUID id=db.bot(owner,a[0]);
                     if(id==null || !(level.m_8791_(id) instanceof LogisticsBot bot) || !owner.equals(bot.owner))
                         throw new IllegalArgumentException("Owned bot must be loaded in current dimension");
@@ -200,10 +202,17 @@ public final class BotCommands {
                         case "stay" -> bot.stop();
                         case "dismiss" -> { if(!bot.empty() || !bot.tool.m_41619_()) throw new IllegalArgumentException("Recover cargo and unequip tool before dismissal"); bot.m_146870_(); }
                         case "kill" -> { bot.stop(); bot.m_142687_(net.minecraft.world.entity.Entity.RemovalReason.KILLED); }
+                        case "inventory" -> BotInventory.open(bot,p);
+                        case "tunnel","clear" -> {
+                            var plan=excavation(action,Arrays.copyOfRange(a,1,a.length));
+                            for(var pos:plan.blocks)if(level.m_151570_(pos)||!level.m_6857_().m_61937_(pos))
+                                throw new IllegalArgumentException("Excavation outside world bounds");
+                            bot.gather(new ExcavationWork(BotDatabase.dimension(level),plan));
+                        }
                         case "equip" -> {
                             if(bot.m_20238_(p.m_20182_())>16)throw new IllegalArgumentException("Stand within four blocks");
                             var held=p.m_21205_();
-                            if(!HarvestWork.isTool(held))throw new IllegalArgumentException("Hold an axe or pickaxe");
+                            if(!HarvestWork.isTool(held))throw new IllegalArgumentException("Hold a compatible harvesting tool");
                             if(!bot.tool.m_41619_())throw new IllegalArgumentException("Unequip existing tool first");
                             bot.tool=held.m_41620_(1);
                         }
@@ -221,11 +230,13 @@ public final class BotCommands {
                             switch(a[1]) {
                                 case "add" -> {
                                     if(a.length<4)throw new IllegalArgumentException("queue BOT add TASK ARGS");
-                                    bot.queue.add(new TaskQueue.Task(a[2],String.join(" ",Arrays.copyOfRange(a,3,a.length))));
+                                    var task=new TaskQueue.Task(a[2],String.join(" ",Arrays.copyOfRange(a,3,a.length)));
+                                    if(a[2].equals("tunnel")||a[2].equals("clear"))excavation(a[2],Arrays.copyOfRange(a,3,a.length));
+                                    bot.queue.add(task);
                                 }
                                 case "resume" -> {need(a,2,"queue BOT resume");bot.resumeQueue();}
                                 case "pause" -> {need(a,2,"queue BOT pause");bot.queue.pause();}
-                                case "clear" -> {need(a,2,"queue BOT clear");bot.queue.clear();}
+                                case "clear" -> {need(a,3,"queue BOT clear confirm");if(!a[2].equals("confirm"))throw new IllegalArgumentException("Confirm clear with queue BOT clear confirm");bot.queue.clear();}
                                 case "list" -> {need(a,2,"queue BOT list");feedback.accept(bot.queue.list().toString());}
                                 default -> throw new IllegalArgumentException("Unknown queue operation");
                             }
@@ -251,8 +262,8 @@ public final class BotCommands {
                             bot.sort(s.name());
                         }
                         case "deliver" -> {
-                            var t=db.warehouse(owner,a[1]); if(t==null || !t.dimension().equals(BotDatabase.dimension(level))) throw new IllegalArgumentException("Target unavailable");
-                            bot.deliver(t.name());
+                            String t=db.normalizeTarget(a[1]);if(db.targets(owner,BotDatabase.dimension(level),t).isEmpty())throw new IllegalArgumentException("Target unavailable");
+                            bot.deliver(t);
                         }
                     }
                     feedback.accept(action+" accepted");
@@ -260,6 +271,15 @@ public final class BotCommands {
             }
             return 1;
         } catch(IllegalArgumentException ex) { feedback.accept("Error: "+ex.getMessage()); return 0; }
+    }
+    static ExcavationPlan excavation(String action,String[] a){
+        try{
+            int expected=action.equals("tunnel")?7:6;
+            if(a.length!=expected)throw new IllegalArgumentException("Invalid excavation arguments");
+            var start=new BlockPos(Integer.parseInt(a[0]),Integer.parseInt(a[1]),Integer.parseInt(a[2]));
+            return action.equals("tunnel")?ExcavationPlan.tunnel(start,a[3],Integer.parseInt(a[4]),Integer.parseInt(a[5]),Integer.parseInt(a[6])):
+                ExcavationPlan.clear(start,new BlockPos(Integer.parseInt(a[3]),Integer.parseInt(a[4]),Integer.parseInt(a[5])));
+        }catch(ArithmeticException ex){throw new IllegalArgumentException("Excavation coordinate overflow");}
     }
     private static void need(String[] a,int n,String usage) {
         if(a.length!=n) throw new IllegalArgumentException("Usage: /twrnpc "+usage);

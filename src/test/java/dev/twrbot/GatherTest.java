@@ -12,6 +12,16 @@ public final class GatherTest {
         check(service.phase()==GatherService.Phase.UNLOAD);service.block();check(service.phase()==GatherService.Phase.BLOCKED);
         service.block();service.resume();check(service.phase()==GatherService.Phase.UNLOAD);
         service.returning();service.block();service.resume();check(service.phase()==GatherService.Phase.RETURN);check(service.origin.equals(center));
+        var tunnel=ExcavationPlan.tunnel(new BlockPos(0,64,0),"east",10,3,2);
+        check(tunnel.blocks.size()==60&&new HashSet<>(tunnel.blocks).size()==60);
+        check(tunnel.blocks.contains(new BlockPos(9,65,-1))&&!tunnel.blocks.contains(new BlockPos(10,65,-1)));
+        for(String dir:List.of("north","east","south","west"))check(ExcavationPlan.tunnel(center,dir,128,5,4).blocks.size()==2560);
+        var clear=ExcavationPlan.clear(new BlockPos(4,65,6),new BlockPos(2,64,4));
+        check(clear.blocks.size()==18&&clear.blocks.get(0).m_123342_()==65&&clear.blocks.get(17).m_123342_()==64);
+        check(new HashSet<>(clear.blocks).size()==18);
+        try{ExcavationPlan.clear(new BlockPos(0,0,0),new BlockPos(128,128,128));throw new AssertionError("Oversize clear");}catch(IllegalArgumentException expected){}
+        try{ExcavationPlan.tunnel(center,"east",5,2,2);throw new AssertionError("Even width");}catch(IllegalArgumentException expected){}
+        check(BotInventory.TOOL==27&&BotInventory.SIZE==36);
         for(int r:new int[]{1,8,16,32}){
             var scan=new GatherScan(center,r);
             Set<BlockPos> seen=new HashSet<>();

@@ -6,7 +6,7 @@ TWR Bot provides independent server-side Minecraft worker entities for warehouse
 logistics and basic resource gathering. It requires no LLM, API key, external
 automation service, or separate Minecraft client for each worker.
 
-Current version: **0.9.1** (experimental).
+Current version: **0.10.0** (experimental).
 
 ## Compatibility
 
@@ -31,6 +31,8 @@ mod's own source and tests, not Minecraft, the modpack, or third-party binaries.
   roles; cargo hauling, delivery and sorting. Named storage groups route cargo
   across registered containers according to their filters and available capacity.
 - Mining and whole-tree woodcutting with the installed TreeChop runtime, radius up to 512 in loaded chunks, segmented entity navigation, normal Forge harvesting and tool requirements.
+- Bounded tunnel and cuboid clear tasks, normal survival breaks, tool checks and automatic unloads.
+- Interactive inventory through owner right-click or the nearby bot management menu; 27 cargo slots and one tool slot at bottom left.
 - 27-slot cargo inventory with migration from older nine-slot bots.
 - Small moving chunk tickets keep bots ticking away from players while their owner is online; registered bots with known positions are loaded on owner login.
 - Finite FIFO task queue, pause/resume and queue clearing. Gathering can interrupt
@@ -43,7 +45,7 @@ mod's own source and tests, not Minecraft, the modpack, or third-party binaries.
 ## Getting started
 
 Build the mod using the instructions below and install only the resulting
-`twrbot-0.9.1.jar` in the compatible instance's `mods/` folder. Remove earlier
+`twrbot-0.10.0.jar` in the compatible instance's `mods/` folder. Remove earlier
 TWR Bot versions. For multiplayer, install the same build on the server and
 clients. Back up existing worlds before testing experimental releases.
 
@@ -69,6 +71,10 @@ Example commands:
 /twrnpc warehouse group-set supplies wood,stone
 /twrnpc warehouse default @supplies
 /twrnpc gather worker1 wood ~ ~ ~ 16 #minecraft:logs 32
+/twrnpc tunnel worker1 10 64 20 east 16 3 2
+/twrnpc clear worker1 10 64 20 14 66 24
+/twrnpc queue worker1 clear confirm
+/twrnpc inventory worker1
 /twrnpc recall worker1
 /twrnpc purge worker1
 ```
@@ -102,6 +108,7 @@ writes the JAR to `dist/`. It does not alter game files. See
 - Bots stop tasks if their owner goes offline or changes dimension; loaded tickets expire/release on logout or removal. Active task state does not survive a restart, although cargo and queued work do.
 - Overflow drops left in the world during an unload trip can despawn; retrieval
   is best effort. Tools are separate from the cargo slots.
+- Excavation uses native navigation, does not place supports, and stops on inaccessible, protected, unbreakable or block-entity positions. Falling blocks and fluids may alter the area after a break.
 - Machine-specific automation and more advanced pathfinding are future work.
 - The independent entity implementation uses original segmented native navigation and does not copy or link to Baritone pathfinding code. The separate legacy client adapter can use installed Baritone.
 

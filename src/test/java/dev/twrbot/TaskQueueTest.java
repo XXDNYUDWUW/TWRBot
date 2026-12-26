@@ -4,6 +4,9 @@ public final class TaskQueueTest {
     private static void check(boolean ok){if(!ok)throw new AssertionError("Queue regression");}
     public static void main(String[] args){
         var q=new TaskQueue();
+        check(new TaskQueue.Task("tunnel","1 64 2 east 16 3 2").action().equals("tunnel"));
+        check(new TaskQueue.Task("clear","1 64 2 5 67 8").action().equals("clear"));
+        try{new TaskQueue.Task("clear","1 2 3");throw new AssertionError("Malformed clear");}catch(IllegalArgumentException expected){}
         var first=new TaskQueue.Task("gather","wood 1 64 2 5 #minecraft:logs 32");
         var second=new TaskQueue.Task("deliver","wood");
         q.add(first);q.add(second);
