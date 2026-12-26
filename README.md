@@ -6,7 +6,7 @@ TWR Bot provides independent server-side Minecraft worker entities for warehouse
 logistics and basic resource gathering. It requires no LLM, API key, external
 automation service, or separate Minecraft client for each worker.
 
-Current version: **0.7.2** (experimental).
+Current version: **0.8.0** (experimental).
 
 ## Compatibility
 
@@ -17,6 +17,7 @@ Current version: **0.7.2** (experimental).
 | Forge | 47.4.0 |
 | FrostedHeart | 1.20.1-0.6.14 |
 | Baritone | 1.10.5, the standalone JAR bundled in Baritone UI (legacy client mode) |
+| TreeChop | 0.19.0-fixed (bundled with the tested modpack) |
 | Java | 17 or newer |
 
 Other versions are not yet supported or verified. The repository contains the
@@ -28,8 +29,9 @@ mod's own source and tests, not Minecraft, the modpack, or third-party binaries.
   and cleanup of old/unloaded bot records.
 - Local warehouse database with live updates, item/tag filters and source/storage
   roles; cargo hauling, delivery and sorting.
-- Mining and woodcutting with bounded nearby search and native entity pathfinding,
-  normal Forge survival harvesting and tool requirements.
+- Mining and whole-tree woodcutting with the installed TreeChop runtime, radius up to 512 in loaded chunks, segmented entity navigation, normal Forge harvesting and tool requirements.
+- 27-slot cargo inventory with migration from older nine-slot bots.
+- Small moving chunk tickets keep bots ticking away from players while their owner is online; registered bots with known positions are loaded on owner login.
 - Finite FIFO task queue, pause/resume and queue clearing.
 - In-game logistics console, cargo/status display, registry ID/tag picker, and
   per-player item groups and remembered gathering preferences.
@@ -38,7 +40,7 @@ mod's own source and tests, not Minecraft, the modpack, or third-party binaries.
 ## Getting started
 
 Build the mod using the instructions below and install only the resulting
-`twrbot-0.7.2.jar` in the compatible instance's `mods/` folder. Remove earlier
+`twrbot-0.8.0.jar` in the compatible instance's `mods/` folder. Remove earlier
 TWR Bot versions. For multiplayer, install the same build on the server and
 clients. Back up existing worlds before testing experimental releases.
 
@@ -82,11 +84,10 @@ writes the JAR to `dist/`. It does not alter game files. See
 
 - Currently experimental; actual in-world navigation and GUI rendering still
   require more testing.
-- Gathering only searches loaded blocks in a bounded area. It cannot tunnel
-  through unrelated blocks, place scaffolding, or force-load chunks.
+- Gathering searches loaded chunk sections in a bounded area, not every chunk in a 512-block radius. Moving chunk tickets load only a small region around workers. It cannot tunnel through unrelated blocks or place scaffolding.
+- Bots stop tasks if their owner goes offline or changes dimension; loaded tickets expire/release on logout or removal. Active task state does not survive a restart, although cargo and queued work do.
 - Machine-specific automation and more advanced pathfinding are future work.
-- The independent entity implementation does not use the player's Baritone
-  pathfinder.
+- The independent entity implementation uses original segmented native navigation and does not copy or link to Baritone pathfinding code. The separate legacy client adapter can use installed Baritone.
 
 See [CHANGELOG.md](CHANGELOG.md) for the development history.
 
@@ -105,6 +106,7 @@ following projects or their assets:
 
 - [FrostedHeart](https://github.com/TeamMoegMC/FrostedHeart) — GPL-3.0.
 - [The Winter Rescue](https://github.com/TeamMoegMC/TheWinterRescue) — its own modpack license.
+- [HT’s TreeChop](https://github.com/hammertater/treechop) — MIT; called through its installed runtime, not bundled.
 - [Baritone](https://github.com/cabaletta/baritone) — LGPL-3.0.
 - [MineMind](https://github.com/Boyan253/minemind) — MIT; reviewed during research,
   not bundled or used as a runtime dependency.

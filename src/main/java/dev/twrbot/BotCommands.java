@@ -215,8 +215,8 @@ public final class BotCommands {
                         case "haul" -> {
                             var s=db.warehouse(owner,a[1]); var t=db.warehouse(owner,a[2]);
                             var item=ResourceLocation.m_135820_(a[3]); int count=Integer.parseInt(a[4]);
-                            if(s==null || t==null || s.equals(t) || item==null || !ForgeRegistries.ITEMS.containsKey(item) || count<1 || count>576)
-                                throw new IllegalArgumentException("Invalid warehouses, item, or count (1-576)");
+                            if(s==null || t==null || s.equals(t) || item==null || !ForgeRegistries.ITEMS.containsKey(item) || count<1 || count>LogisticsBot.CARGO_SLOTS*64)
+                                throw new IllegalArgumentException("Invalid warehouses, item, or count (1-1728)");
                             if(!t.accepts(new ItemStack(ForgeRegistries.ITEMS.getValue(item)))) throw new IllegalArgumentException("Target refuses this item");
                             if(!s.dimension().equals(BotDatabase.dimension(level)) || !t.dimension().equals(BotDatabase.dimension(level)))
                                 throw new IllegalArgumentException("Warehouses must be in current dimension");

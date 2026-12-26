@@ -4,12 +4,12 @@ import net.minecraft.core.BlockPos;
 
 /** Incremental nearest-shell cube scan: every coordinate exactly once, O(1) memory. */
 final class GatherScan {
-    static final int MAX_RADIUS=32, BUDGET=4096;
+    static final int MAX_RADIUS=512, BUDGET=4096;
     private final BlockPos center;
     private final int radius;
     private int shell=0,index=0;
     GatherScan(BlockPos center,int radius) {
-        if(radius<1 || radius>MAX_RADIUS)throw new IllegalArgumentException("Radius 1-32");
+        if(radius<1 || radius>MAX_RADIUS)throw new IllegalArgumentException("Radius 1-512");
         this.center=center;this.radius=radius;
     }
     BlockPos next() {

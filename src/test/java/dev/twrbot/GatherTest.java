@@ -19,6 +19,17 @@ public final class GatherTest {
             check(seen.size()==(2*r+1)*(2*r+1)*(2*r+1));check(scan.exhausted());
             check(seen.contains(new BlockPos(123,71+r,-89)));
         }
+        var large=new LoadedGatherScan(center,512);
+        check(large.contains(new BlockPos(635,583,-601)));
+        check(!large.contains(new BlockPos(636,71,-89)));
+        check(large.total()==65*65);
+        var oldCargo=new net.minecraft.nbt.CompoundTag();oldCargo.m_128405_("Size",9);
+        var item=new net.minecraft.nbt.CompoundTag();item.m_128405_("Slot",8);item.m_128359_("id","minecraft:oak_log");
+        var items=new net.minecraft.nbt.ListTag();items.add(item);oldCargo.m_128365_("Items",items);
+        var migrated=CargoLayout.expand(oldCargo);
+        check(oldCargo.m_128451_("Size")==9 && migrated.m_128451_("Size")==27);
+        check(migrated.m_128437_("Items",10).equals(items));
+        check(BotChunkTicket.RADIUS==3 && BotChunkTicket.TIMEOUT>=40);
         Path root=Files.createTempDirectory(Path.of("build").toAbsolutePath(),"twrbot-gather-test-");
         Path a=root.resolve("a.properties"),b=root.resolve("b.properties");
         try{

@@ -29,7 +29,10 @@ final class HarvestWork {
     private final TagKey<Block> filterTag, category;
     private final ResourceLocation id;
     private final Set<BlockPos> skipped=new HashSet<>();
-    private GatherScan scan;
+    private LoadedGatherScan scan;
+    private TreeChopBridge.Tree tree;
+    private int treeAttempts;
+    private final LongRoute longRoute=new LongRoute();
     private final ArrayList<BlockPos> candidates=new ArrayList<>();
     private boolean wrongTier;
     private ItemStack observedTool=ItemStack.f_41583_;
@@ -41,9 +44,9 @@ final class HarvestWork {
     private boolean needsBetterTool;
     HarvestWork(String kind,String dimension,BlockPos center,int radius,String filter,int count) {
         if(!kind.equals("mine") && !kind.equals("wood"))throw new IllegalArgumentException("Choose mine or wood");
-        if(radius<1 || radius>MAX_RADIUS || count<1 || count>MAX_COUNT)throw new IllegalArgumentException("Radius 1-32, count 1-128");
+        if(radius<1 || radius>MAX_RADIUS || count<1 || count>MAX_COUNT)throw new IllegalArgumentException("Radius 1-512, count 1-128");
         this.wood=kind.equals("wood");this.dimension=dimension;this.center=center;this.radius=radius;this.limit=count;
-        this.filter=filter;this.scan=new GatherScan(center,radius);
+        this.filter=filter;this.scan=new LoadedGatherScan(center,radius);
         boolean tag=filter.startsWith("#");
         id=ResourceLocation.m_135820_(tag?filter.substring(1):filter);
         if(id==null || (!tag && !ForgeRegistries.BLOCKS.containsKey(id)))throw new IllegalArgumentException("Invalid block ID/tag");
@@ -55,60 +58,81 @@ final class HarvestWork {
     static boolean isTool(ItemStack s) { return !s.m_41619_() && (s.canPerformAction(ToolActions.AXE_DIG)||s.canPerformAction(ToolActions.PICKAXE_DIG)); }
     private boolean usable(ItemStack s) { return !s.m_41619_() && s.canPerformAction(wood?ToolActions.AXE_DIG:ToolActions.PICKAXE_DIG); }
     String status(ItemStack s) {
-        return (!usable(s)||needsBetterTool?"WAIT_TOOL":target==null?"SEARCH "+scan.shell()+"/"+radius: "GATHER "+(wood?"wood":"mine"))+" "+done+"/"+limit+"; "+filter;
+        return (!usable(s)||needsBetterTool?"WAIT_TOOL":target==null?"SEARCH "+scan.progress()+"/"+scan.total()+" chunks": "GATHER "+(wood?"wood":"mine"))+" "+done+"/"+limit+(wood?" trees":" blocks")+"; "+filter;
+    }
+    private boolean filterState(BlockState state) {
+        if(wood && TreeChopBridge.chopped(state))return true;
+        return !state.m_60795_()&&state.m_204336_(category)&&
+            (filterTag!=null?state.m_204336_(filterTag):id.equals(ForgeRegistries.BLOCKS.getKey(state.m_60734_())));
     }
     private boolean matches(ServerLevel level,ServerPlayer player,BlockPos p,BlockState state) {
-        if(state.m_60795_() || !state.m_204336_(category) || level.m_7702_(p)!=null ||
+        if(state.m_60795_() || (!wood||!TreeChopBridge.chopped(state))&&level.m_7702_(p)!=null ||
             state.m_60800_(level,p)<0 || !level.m_7966_(player,p) || !level.m_6857_().m_61937_(p))return false;
-        return filterTag!=null?state.m_204336_(filterTag):id.equals(ForgeRegistries.BLOCKS.getKey(state.m_60734_()));
+        return filterState(wood?TreeChopBridge.original(level,p,state):state);
+    }
+    private boolean correctTool(LogisticsBot bot,ServerLevel level,BlockPos p,BlockState s){
+        return bot.tool.m_41735_(wood?TreeChopBridge.original(level,p,s):s);
     }
     private boolean cargoSpace(LogisticsBot bot) {
         for(int i=0;i<bot.cargo.getSlots();i++)if(bot.cargo.getStackInSlot(i).m_41619_())return true;
         return false; // conservative: do not break another block without a free slot
     }
     private void resetTarget(LogisticsBot bot) {
-        target=null;stand=null;triedStands.clear();previous=null;progress=approach=0;bot.m_21573_().m_26573_();
+        longRoute.reset();target=null;tree=null;treeAttempts=0;stand=null;triedStands.clear();previous=null;progress=approach=0;bot.m_21573_().m_26573_();
     }
     void tick(LogisticsBot bot,ServerLevel level,ServerPlayer player) {
         if(!BotDatabase.dimension(level).equals(dimension)) {bot.fail(player,"Gather area is in another dimension");return;}
-        if(done>=limit) {bot.finish(player,"Gather complete: "+done+" blocks");return;}
+        if(done>=limit) {bot.finish(player,"Gather complete: "+done+(wood?" trees":" blocks"));return;}
         if(!usable(bot.tool)) {resetTarget(bot);observedTool=ItemStack.f_41583_;needsBetterTool=false;return;}
-        if(!cargoSpace(bot)) {bot.finish(player,"Gather stopped: cargo full; "+done+" blocks");return;}
+        if(!cargoSpace(bot)) {bot.finish(player,"Gather stopped: cargo full; "+done+(wood?" trees":" blocks"));return;}
         if(observedTool!=bot.tool) {
             observedTool=bot.tool;needsBetterTool=false;wrongTier=false;
-            scan=new GatherScan(center,radius);candidates.clear();resetTarget(bot);
+            scan=new LoadedGatherScan(center,radius);candidates.clear();resetTarget(bot);
         }
         if(needsBetterTool)return;
         if(target==null) {
             // Search closer shells first, limit reads per work tick and keep remaining candidates.
             if(candidates.isEmpty() && !scan.exhausted()) {
-                for(int i=0;i<GatherScan.BUDGET;i++) {
-                    BlockPos p=scan.next();if(p==null)break;
-                    if(skipped.contains(p) || !level.m_46749_(p))continue;
+                var found=new ArrayList<BlockPos>();scan.batch(level,this::filterState,found);
+                for(var p:found){
+                    if(skipped.contains(p)||!level.m_46749_(p))continue;
                     var state=level.m_8055_(p);
                     if(!matches(level,player,p,state))continue;
-                    if(!bot.tool.m_41735_(state)){wrongTier=true;continue;}
+                    if(!correctTool(bot,level,p,state)){wrongTier=true;continue;}
                     candidates.add(p);
-                    if(candidates.size()>=32)break;
                 }
             }
             if(!candidates.isEmpty()) {
                 candidates.sort(Comparator.comparingDouble(p->bot.m_20238_(Vec3.m_82512_(p))));
                 target=candidates.remove(0);
+                if(wood){
+                    try{tree=TreeChopBridge.detect(level,player,bot,target);}
+                    catch(RuntimeException ex){bot.fail(player,"TreeChop detection failed; see server log");org.slf4j.LoggerFactory.getLogger(HarvestWork.class).warn("Tree detection failed",ex);return;}
+                    if(tree==null||!scan.contains(tree.root())){
+                        skipped.add(target);resetTarget(bot);return;
+                    }
+                    target=tree.root();
+                    if(!matches(level,player,target,level.m_8055_(target))){skipped.addAll(tree.logs());resetTarget(bot);return;}
+                }
             } else {
                 if(!scan.exhausted())return;
                 if(wrongTier){needsBetterTool=true;return;}
-                bot.finish(player,"Gather stopped: "+done+"/"+limit+" blocks; no more reachable matching blocks in loaded area");return;
+                bot.finish(player,"Gather stopped: "+done+"/"+limit+(wood?" trees":" blocks")+"; no more reachable matching blocks in loaded area");return;
             }
         }
         if(!level.m_46749_(target)) {skipped.add(target);resetTarget(bot);return;}
         var state=level.m_8055_(target);
         if(!matches(level,player,target,state)) {skipped.add(target);resetTarget(bot);return;}
-        if(!bot.tool.m_41735_(state)) {wrongTier=true;resetTarget(bot);return;}
+        if(!correctTool(bot,level,target,state)) {wrongTier=true;resetTarget(bot);return;}
         var centerVec=Vec3.m_82512_(target);
-        var hit=level.m_45547_(new ClipContext(bot.m_146892_(),centerVec,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,bot));
-        if(bot.m_146892_().m_82557_(centerVec)>12.25 || !target.equals(hit.m_82425_())) {
+        if(bot.m_146892_().m_82557_(centerVec)>12.25 ||
+            !target.equals(level.m_45547_(new ClipContext(bot.m_146892_(),centerVec,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,bot)).m_82425_())) {
             progress=0;
+            if(bot.m_20238_(centerVec)>32*32){
+                if(!longRoute.advance(bot,level,target)){if(wood)skipped.addAll(tree.logs());else skipped.add(target);resetTarget(bot);}
+                return;
+            }
+            longRoute.reset();
             var nav=bot.m_21573_();
             // Keep existing route moving. Replan only when it ends or times out.
             if(stand!=null && !nav.m_26571_() && ++approach<120)return;
@@ -141,22 +165,26 @@ final class HarvestWork {
         var fake=FakePlayerFactory.get(level,new GameProfile(bot.m_20148_(),"TWRBot"));
         fake.m_7678_(bot.m_20185_(),bot.m_20186_(),bot.m_20189_(),0,0);
         if(fake.f_8941_.m_9290_()!=GameType.SURVIVAL)fake.f_8941_.m_143473_(GameType.SURVIVAL);
-        var area=new AABB(target).m_82377_(1.5,1.5,1.5);
+        if(wood && (tree==null || !tree.permitted(level,player))){bot.fail(player,"Tree contains unavailable/protected blocks");return;}
+        var area=wood?tree.drops():new AABB(target).m_82377_(1.5,1.5,1.5);
+        int beforeChops=wood?tree.chops(level):0,beforeLogs=wood?tree.remaining(level):0;
         Set<UUID> existing=new HashSet<>();
         for(var drop:level.m_45976_(ItemEntity.class,area))existing.add(drop.m_20148_());
         boolean broken=false;
         // Move ownership of the exact stack, rather than copying it.
         fake.m_21008_(InteractionHand.MAIN_HAND,bot.tool);
         bot.tool=ItemStack.f_41583_;
-        try {broken=fake.f_8941_.m_9280_(target);}
+        try {broken=TreeChopBridge.breakOnce(fake,target,wood);}
         catch(RuntimeException error) {
             org.slf4j.LoggerFactory.getLogger(HarvestWork.class).warn("Harvest failed",error);
         } finally {
             bot.tool=fake.m_21205_();
             fake.m_21008_(InteractionHand.MAIN_HAND,ItemStack.f_41583_);
         }
-        if(!broken || level.m_8055_(target)==state) {skipped.add(target);resetTarget(bot);return;}
-        done++;
+        // A successful TreeChop action cancels the vanilla break. Collect genuine drops even when it returns false.
+        boolean completed=!wood && broken && level.m_8055_(target)!=state;
+        if(wood)completed=tree.allLoaded(level)&&tree.remaining(level)==0;
+        if(completed)done++;
         for(var drop:level.m_45976_(ItemEntity.class,area)) {
             if(existing.contains(drop.m_20148_()) || drop.m_213877_())continue;
             ItemStack stack=drop.m_32055_();
@@ -164,7 +192,19 @@ final class HarvestWork {
             if(remainder.m_41619_())drop.m_146870_();
             else drop.m_32045_(remainder);
         }
+        if(wood && !completed){
+            int afterChops=tree.chops(level),afterLogs=tree.remaining(level);
+            if(++treeAttempts>128 || (afterChops<=beforeChops&&afterLogs>=beforeLogs&&level.m_8055_(target)==state)){
+                skipped.addAll(tree.logs());resetTarget(bot);return;
+            }
+            if(!matches(level,player,target,level.m_8055_(target))){
+                // Never claim a whole tree was felled if logs still remain.
+                bot.fail(player,"Tree partially felled; remaining logs preserved");return;
+            }
+            progress=0;previous=null;return;
+        }
+        if(wood)skipped.addAll(tree.logs());else if(!completed)skipped.add(target);
         resetTarget(bot);
-        if(done>=limit)bot.finish(player,"Gather complete: "+done+" blocks");
+        if(done>=limit)bot.finish(player,"Gather complete: "+done+(wood?" trees":" blocks"));
     }
 }

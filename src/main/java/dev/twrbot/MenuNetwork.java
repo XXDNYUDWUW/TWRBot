@@ -12,7 +12,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 
 /** GUI protocol: read-only owner snapshots + validated actions, never arbitrary commands. */
 final class MenuNetwork {
-    static final String PROTOCOL="4";
+    static final String PROTOCOL="5";
     private static final int MAX_WAREHOUSES=256;
     private static final Set<String> ACTIONS=Set.of("summon","recall","purge","follow","stay","dismiss","kill","haul","deliver","recover","sort","warehouse","gather","equip","unequip","queue","group");
     private static SimpleChannel CHANNEL;
@@ -139,7 +139,7 @@ final class MenuNetwork {
             String dimension=b.m_130136_(256); BlockPos pos=b.readBoolean()?b.m_130135_():null;
             float health=b.readFloat(),maxHealth=b.readFloat();
             int slots=b.m_130242_();
-            if(slots!=(loaded?9:0))throw new IllegalArgumentException("Invalid cargo slot count");
+            if(slots!=(loaded?LogisticsBot.CARGO_SLOTS:0))throw new IllegalArgumentException("Invalid cargo slot count");
             List<CargoSlot> cargo=new ArrayList<>();
             for(int j=0;j<slots;j++) {
                 String item=b.m_130136_(256);int count=b.m_130242_();

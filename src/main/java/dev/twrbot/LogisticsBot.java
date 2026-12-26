@@ -25,7 +25,10 @@ import net.minecraftforge.registries.ForgeRegistries;
 public final class LogisticsBot extends PathfinderMob {
     UUID owner;
     String botName="";
-    final ItemStackHandler cargo=new ItemStackHandler(9);
+    static final int CARGO_SLOTS=CargoLayout.SLOTS;
+    final ItemStackHandler cargo=new ItemStackHandler(CARGO_SLOTS);
+    private final BotChunkTicket chunkTicket=new BotChunkTicket();
+    private final LongRoute longRoute=new LongRoute();
     final TaskQueue queue=new TaskQueue();
     ItemStack tool=ItemStack.f_41583_;
     private HarvestWork gather;
@@ -59,7 +62,7 @@ public final class LogisticsBot extends PathfinderMob {
         if(!empty()) throw new IllegalArgumentException("Recover or deliver existing cargo first");
         clearMotion(); this.source=source; target=null; sortedItems=0; ticks=0; skippedTargets.clear(); unreachableTargets.clear(); mode=Mode.SORT_LOAD;
     }
-    private void clearMotion() { mode=Mode.IDLE; m_21573_().m_26573_(); }
+    private void clearMotion() { longRoute.reset();mode=Mode.IDLE; m_21573_().m_26573_(); }
     void stop() { clearMotion(); queue.pause(); }
     void gather(HarvestWork job) {
         if(!empty())throw new IllegalArgumentException("Recover or deliver existing cargo first");
@@ -172,6 +175,7 @@ public final class LogisticsBot extends PathfinderMob {
         }
         super.m_8119_();
         if(!(m_20193_() instanceof ServerLevel level) || owner==null) return;
+        chunkTicket.update(this,level,TwrBot.KEEP_CHUNKS.get() && level.m_7654_().m_6846_().m_11259_(owner)!=null);
         if(++positionTicks%20==0) remember(level);
         if(mode==Mode.IDLE) {
             if(positionTicks%10==0 && queue.next()!=null) {
@@ -225,6 +229,8 @@ public final class LogisticsBot extends PathfinderMob {
         var center=Vec3.m_82512_(w.pos());
         var hit=level.m_45547_(new ClipContext(m_146892_(),center,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,this));
         if(m_20238_(center)>6.25 || !w.pos().equals(hit.m_82425_())) {
+            if(m_20238_(center)>32*32){longRoute.advance(this,level,w.pos());return;}
+            longRoute.reset();
             var path=m_21573_().m_7864_(w.pos(),1);
             if(path!=null) m_21573_().m_26536_(path,1);
             return;
@@ -276,9 +282,14 @@ public final class LogisticsBot extends PathfinderMob {
         for(var task:queue.list()) { var t=new CompoundTag();t.m_128359_("Action",task.action());t.m_128359_("Args",task.args());tasks.add(t); }
         tag.m_128365_("WorkQueue",tasks);
     }
+    void loadCargo(CompoundTag tag) {
+        // Forge deserializeNBT sizes the handler from the old Size field.
+        // Keep all existing slots by copying the tag and setting the expanded size before loading.
+        cargo.deserializeNBT(CargoLayout.expand(tag));
+    }
     @Override public void m_7378_(CompoundTag tag) {
         super.m_7378_(tag); if(tag.m_128403_("BotOwner")) owner=tag.m_128342_("BotOwner");
-        botName=tag.m_128461_("BotName"); cargo.deserializeNBT(tag.m_128469_("Cargo")); mode=Mode.IDLE;
+        botName=tag.m_128461_("BotName"); loadCargo(tag.m_128469_("Cargo")); mode=Mode.IDLE;
         tool=ItemStack.m_41712_(tag.m_128469_("WorkTool"));
         queue.clear();var tasks=tag.m_128437_("WorkQueue",10);
         for(int i=0;i<Math.min(tasks.size(),TaskQueue.MAX);i++) {
@@ -294,6 +305,7 @@ public final class LogisticsBot extends PathfinderMob {
             db.remember(m_20148_(),BotDatabase.dimension(level),m_20183_());
     }
     @Override public void m_142687_(Entity.RemovalReason reason) {
+        chunkTicket.release(m_20148_());
         if(m_20193_() instanceof ServerLevel l && owner!=null &&
             (reason==Entity.RemovalReason.KILLED || reason==Entity.RemovalReason.DISCARDED)) {
             if(reason==Entity.RemovalReason.KILLED) {

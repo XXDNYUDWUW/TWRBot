@@ -77,7 +77,7 @@
   "screen.twrbot.work_11": "清空队列",
   "screen.twrbot.work_12": "销毁 Bot",
   "screen.twrbot.work_13": "确认销毁",
-  "screen.twrbot.work_14": "搜索半径 (1–32)",
+  "screen.twrbot.work_14": "搜索半径 (1–512)",
   "screen.twrbot.work_15": "数量 1-128",
   "screen.twrbot.work_16": "方块 ID / #标签",
   "screen.twrbot.work_17": "再次点击确认销毁，物品和工具会掉落",
@@ -104,5 +104,6 @@
   "screen.twrbot.gather_fixed": "固定中心",
   "screen.twrbot.gather_auto_hint": "以任务开始时机器人位置为中心",
   "screen.twrbot.gather_center": "中心坐标",
-  "screen.twrbot.gather_invalid": "请输入有效坐标、半径、方块 ID/标签和数量"
+  "screen.twrbot.gather_invalid": "请输入有效坐标、半径、方块 ID/标签和数量",
+  "screen.twrbot.tree_count": "树木数量 (1–128)"
 }

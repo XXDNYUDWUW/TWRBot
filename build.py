@@ -51,7 +51,7 @@ def main():
         require(forge / "forge-1.20.1-47.4.0-client.jar"),
         require(forge / "forge-1.20.1-47.4.0-universal.jar"),
         require(mc / "client-1.20.1-20230612.114412-srg.jar"),
-        fh, nested,
+        fh, nested, require(mods / "TreeChop-1.20.1-forge-0.19.0-fixed.jar"),
     ]
     launch = json.loads(require(instance / (instance.name + ".json")).read_text(encoding="utf-8-sig"))
     for spec in launch["libraries"]:
@@ -93,7 +93,7 @@ def main():
     for test in ("dev.twrbot.PolicyTest", "dev.twrbot.RuntimeShapeTest", "dev.twrbot.DatabaseTest", "dev.twrbot.SortPlannerTest", "dev.twrbot.MenuNetworkTest", "dev.twrbot.SpawnPositionTest", "dev.twrbot.TaskQueueTest", "dev.twrbot.ItemGroupsTest", "dev.twrbot.GatherTest"):
         run_args.write_text("\n".join(["-cp", quote(str(tests) + os.pathsep + test_cp), test]), encoding="utf-8")
         subprocess.run([jdk("java"), "@" + str(run_args)], check=True)
-    jar = dist / "twrbot-0.7.2.jar"
+    jar = dist / "twrbot-0.8.0.jar"
     with zipfile.ZipFile(jar, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\n\r\n")
         z.write(ROOT / "LICENSE", "META-INF/LICENSE")

@@ -10,7 +10,7 @@ public final class MenuNetworkTest {
     public static void main(String[] args) {
         var snapshot=new MenuNetwork.Snapshot(4,"minecraft:overworld",2,
             List.of(new MenuNetwork.BotRow("sorter","SORT_LOAD; cargo loaded",true,true,"minecraft:overworld",new BlockPos(2,64,-3),18,20,
-                java.util.stream.IntStream.range(0,9).mapToObj(i->i==3?new MenuNetwork.CargoSlot("minecraft:coal",27):new MenuNetwork.CargoSlot("",0)).toList(),"minecraft:iron_pickaxe",true,List.of("gather mine 1 64 2 5 minecraft:coal_ore 8","deliver fuel")),
+                java.util.stream.IntStream.range(0,27).mapToObj(i->i==26?new MenuNetwork.CargoSlot("minecraft:coal",27):new MenuNetwork.CargoSlot("",0)).toList(),"minecraft:iron_pickaxe",true,List.of("gather mine 1 64 2 5 minecraft:coal_ore 8","deliver fuel")),
                 new MenuNetwork.BotRow("old","Unloaded",false,false,"minecraft:the_nether",null,0,0,List.of())),
             List.of(new MenuNetwork.WarehouseRow("inbox","minecraft:overworld",new BlockPos(-18,65,20),"*",true),
                 new MenuNetwork.WarehouseRow("fuel","minecraft:the_nether",new BlockPos(8,64,-15),"minecraft:coal,#minecraft:logs",false)),

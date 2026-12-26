@@ -124,12 +124,13 @@ public final class LogisticsScreen extends Screen {
             case "Clear queue" -> "screen.twrbot.work_11";
             case "Kill bot" -> "screen.twrbot.work_12";
             case "Confirm kill" -> "screen.twrbot.work_13";
-            case "Radius 1-32" -> "screen.twrbot.work_14";
+            case "Radius 1-512" -> "screen.twrbot.work_14";
             case "Auto search" -> "screen.twrbot.gather_auto";
             case "Fixed center" -> "screen.twrbot.gather_fixed";
             case "Search around bot at task start" -> "screen.twrbot.gather_auto_hint";
             case "Center coordinates" -> "screen.twrbot.gather_center";
             case "Enter valid gather fields" -> "screen.twrbot.gather_invalid";
+            case "Trees 1-128" -> "screen.twrbot.tree_count";
             case "Count 1-128" -> "screen.twrbot.work_15";
             case "Block ID / #tag" -> "screen.twrbot.work_16";
             case "Click again to destroy bot and drop inventory" -> "screen.twrbot.work_17";
@@ -170,7 +171,7 @@ public final class LogisticsScreen extends Screen {
     @Override protected void m_7856_() {
         w=Math.min(560,f_96543_-16); h=Math.min(304,f_96544_-8);
         x=(f_96543_-w)/2; y=(f_96544_-h)/2;
-        compact=w<300 || h<258;
+        compact=w<300 || h<270;
         if(!requested) { requested=true; MenuNetwork.request(); }
         rebuild();
     }
@@ -225,7 +226,7 @@ public final class LogisticsScreen extends Screen {
         });
         item=field("Item ID",draftItem,right,y+191,rw-123,256,v->draftItem=v);
         button("...",right+rw-119,y+191,20,()->pickItem(false,false));
-        count=field("Count",draftCount,right+rw-96,y+191,36,3,v->draftCount=v);
+        count=field("Count",draftCount,right+rw-96,y+191,36,4,v->draftCount=v);
         haulBtn=button("Haul",right+rw-56,y+191,56,()->{
             if(requireBot() && !source.isBlank() && !target.isBlank() && !draftItem.isBlank() && !draftCount.isBlank())
                 performWork("haul",source+" "+target+" "+draftItem+" "+draftCount);
@@ -236,13 +237,13 @@ public final class LogisticsScreen extends Screen {
     }
     private void buildDetails() {
         int half=(rw-4)/2;
-        recallBtn=button("Recall",right,y+167,half,this::recall);
-        killBtn=button(killConfirm?"Confirm kill":"Kill bot",right+half+4,y+167,half,()->{
+        recallBtn=button("Recall",right,y+208,half,this::recall);
+        killBtn=button(killConfirm?"Confirm kill":"Kill bot",right+half+4,y+208,half,()->{
             if(bot()==null)return;
             if(!killConfirm){killConfirm=true;update();message="Click again to destroy bot and drop inventory";return;}
             killConfirm=false;perform("purge",selectedBot);
         });
-        button("Back",right,y+190,rw,()->{detailView=false;killConfirm=false;rebuild();});
+        button("Back",right,y+231,rw,()->{detailView=false;killConfirm=false;rebuild();});
     }
     private void setWorkPosition(BlockPos p) {
         workX=Integer.toString(p.m_123341_());workY=Integer.toString(p.m_123342_());workZ=Integer.toString(p.m_123343_());
@@ -266,7 +267,7 @@ public final class LogisticsScreen extends Screen {
     private void buildGather() {
         int half=(rw-4)/2,third=(rw-8)/3;
         workKind=button(wood?"Wood":"Mine",right,y+76,third,()->{
-            wood=!wood;workFilter=wood?woodFilter:mineFilter;wf.m_94144_(workFilter);update();
+            wood=!wood;workFilter=wood?woodFilter:mineFilter;wf.m_94144_(workFilter);rebuild();
         });
         autoBtn=button(autoSearch?"Auto search":"Fixed center",right+third+4,y+76,third,()->{autoSearch=!autoSearch;update();});
         button("Looked block",right+2*(third+4),y+76,rw-2*(third+4),()->{
@@ -277,8 +278,8 @@ public final class LogisticsScreen extends Screen {
         wx=field("X",workX,right+12,y+108,coordWidth,12,v->workX=v);
         wy=field("Y",workY,right+third+16,y+108,coordWidth,12,v->workY=v);
         wz=field("Z",workZ,right+2*(third+4)+12,y+108,rw-2*(third+4)-12,12,v->workZ=v);
-        wr=field("Radius 1-32",workRadius,right,y+140,half,2,v->workRadius=v);
-        wc=field("Count 1-128",workCount,right+half+4,y+140,half,3,v->workCount=v);
+        wr=field("Radius 1-512",workRadius,right,y+140,half,3,v->workRadius=v);
+        wc=field(wood?"Trees 1-128":"Count 1-128",workCount,right+half+4,y+140,half,3,v->workCount=v);
         wf=field("Block ID / #tag",workFilter,right,y+172,rw-24,256,this::setWorkFilter);
         button("...",right+rw-20,y+172,20,()->pickItem(false,true));
         equipBtn=button("Give tool",right,y+195,half,()->botAction("equip"));
@@ -547,8 +548,8 @@ public final class LogisticsScreen extends Screen {
         label(g,"Cargo (read only)",right,y+122,ACCENT,rw);
         if(!b.loaded()) { label(g,"Cargo unavailable while unloaded",right,y+140,MUTED,rw);return; }
         int cell=18;
-        for(int i=0;i<9;i++) {
-            int sx=right+i*cell,sy=y+136;
+        for(int i=0;i<LogisticsBot.CARGO_SLOTS;i++) {
+            int sx=right+(i%9)*cell,sy=y+136+(i/9)*cell;
             g.m_280509_(sx,sy,sx+17,sy+17,LINE);
             g.m_280509_(sx+1,sy+1,sx+16,sy+16,0xFF10191F);
             if(i>=b.cargo().size())continue;
@@ -591,7 +592,7 @@ public final class LogisticsScreen extends Screen {
                 int third=(rw-8)/3,half=(rw-4)/2;
                 label(g,autoSearch?"Search around bot at task start":"Center coordinates",right,y+98,ACCENT,rw);
                 label(g,"X",right,y+114,MUTED,12);label(g,"Y",right+third+4,y+114,MUTED,12);label(g,"Z",right+2*(third+4),y+114,MUTED,12);
-                label(g,"Radius 1-32",right,y+130,MUTED,half);label(g,"Count 1-128",right+half+4,y+130,MUTED,half);
+                label(g,"Radius 1-512",right,y+130,MUTED,half);label(g,wood?"Trees 1-128":"Count 1-128",right+half+4,y+130,MUTED,half);
                 label(g,"Block ID / #tag",right,y+162,MUTED,rw);
             }
             else if(queueView && b!=null) {
@@ -599,7 +600,7 @@ public final class LogisticsScreen extends Screen {
                 for(int i=0;i<4 && queuePage*4+i<b.tasks().size();i++)
                     label(g,(queuePage*4+i+1)+". "+b.tasks().get(queuePage*4+i),right,y+92+i*12,TEXT,rw);
             }
-            else if(detailView) {drawDetails(g,b,mouseX,mouseY);if(b!=null)label(g,"Tool: "+(b.tool().isBlank()?"-":b.tool()),right,y+155,MUTED,rw);}
+            else if(detailView) {drawDetails(g,b,mouseX,mouseY);if(b!=null)label(g,"Tool: "+(b.tool().isBlank()?"-":b.tool()),right,y+192,MUTED,rw);}
         }
         String summary=snapshot==null?"Connecting":warehouseTab?(groupView?c("Item groups").getString()+" "+snapshot.groups().size():tr("warehouses",snapshot.totalWarehouses())):tr("bots",snapshot.bots().size(),snapshot.limit());
         label(g,summary,x+w-148,y+9,TEXT,140);

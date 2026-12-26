@@ -77,7 +77,7 @@
   "screen.twrbot.work_11": "清空佇列",
   "screen.twrbot.work_12": "銷毀 Bot",
   "screen.twrbot.work_13": "確認銷毀",
-  "screen.twrbot.work_14": "搜尋半徑 (1–32)",
+  "screen.twrbot.work_14": "搜尋半徑 (1–512)",
   "screen.twrbot.work_15": "數量 1-128",
   "screen.twrbot.work_16": "方塊 ID / #標籤",
   "screen.twrbot.work_17": "再次點擊確認銷毀，物品和工具會掉落",
@@ -104,5 +104,6 @@
   "screen.twrbot.gather_fixed": "固定中心",
   "screen.twrbot.gather_auto_hint": "以任務開始時機器人位置為中心",
   "screen.twrbot.gather_center": "中心座標",
-  "screen.twrbot.gather_invalid": "請輸入有效座標、半徑、方塊 ID/標籤和數量"
+  "screen.twrbot.gather_invalid": "請輸入有效座標、半徑、方塊 ID/標籤和數量",
+  "screen.twrbot.tree_count": "樹木數量 (1–128)"
 }

@@ -18,11 +18,13 @@ public final class TwrBot {
         () -> EntityType.Builder.<LogisticsBot>m_20704_(LogisticsBot::new, MobCategory.MISC)
             .m_20699_(0.6f, 1.8f).m_20712_("twrbot:logistics_bot"));
     public static final ForgeConfigSpec.IntValue MAX_BOTS;
+    public static final ForgeConfigSpec.BooleanValue KEEP_CHUNKS;
     private static final ForgeConfigSpec SERVER;
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
         MAX_BOTS = b.comment("Maximum persistent bots per owner, including unloaded bots.")
             .defineInRange("maxBotsPerPlayer", 4, 0, 64);
+        KEEP_CHUNKS=b.comment("Keep a small ticking region around each loaded bot while its owner is online.").define("keepBotChunksLoaded",true);
         SERVER = b.build();
     }
     public TwrBot() {

@@ -77,7 +77,7 @@
   "screen.twrbot.work_11": "Clear queue",
   "screen.twrbot.work_12": "Kill bot",
   "screen.twrbot.work_13": "Confirm kill",
-  "screen.twrbot.work_14": "Search radius (1–32)",
+  "screen.twrbot.work_14": "Search radius (1–512)",
   "screen.twrbot.work_15": "Count 1-128",
   "screen.twrbot.work_16": "Block ID / #tag",
   "screen.twrbot.work_17": "Click again to destroy bot and drop inventory",
@@ -104,5 +104,6 @@
   "screen.twrbot.gather_fixed": "Fixed center",
   "screen.twrbot.gather_auto_hint": "Search around bot at task start",
   "screen.twrbot.gather_center": "Center coordinates",
-  "screen.twrbot.gather_invalid": "Enter valid coordinates, radius, block ID/tag and count"
+  "screen.twrbot.gather_invalid": "Enter valid coordinates, radius, block ID/tag and count",
+  "screen.twrbot.tree_count": "Trees (1–128)"
 }

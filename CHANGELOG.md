@@ -440,3 +440,28 @@ Nine automated test programs pass, including shell coverage/order, vertical
 range, preference persistence, mode separation, user isolation and auto queue
 syntax. Actual in-world navigation and screen rendering remain to be tested.
 No installed game files changed.
+
+## 0.8.0 — Whole-tree harvesting, larger searches and cargo
+
+- Integrate the installed TreeChop 0.19.0 runtime. Detect trees, choose a low
+  root, use the normal Forge break event with temporary per-bot chop settings,
+  and repeat until the detected logs are gone. A TreeChop-canceled vanilla
+  break is not automatically a failure. Collect new log/branch/leaf drops
+  across the detected tree bounds. Overflow remains in the world.
+- Search radius 1–512, default 16. Scan loaded chunk sections incrementally
+  using palette filtering, not a billion-block cube. No force-loading of the
+  whole search area. Original segmented navigation selects intermediate
+  waypoints for distant targets; no Baritone code copied into MIT sources.
+- 27 cargo slots, three rows in the status panel, 1728-item haul limit, and
+  migration of old nine-slot NBT. Network protocol 5 requires matching mod
+  versions on server and client.
+- A small expiring moving chunk ticket per loaded bot, active while the owner
+  is online, configurable with keepBotChunksLoaded. Known positions are
+  temporarily loaded upon owner login. Ticket release occurs upon removal,
+  logout, moving chunks, or expiry. Away from the owner in the same dimension,
+  workers can continue tasks; offline/cross-dimension work is not implemented.
+
+Automated compilation against the installed runtime passed, including all nine
+test programs (512-radius bounds, 27-slot network snapshot and legacy cargo
+NBT migration). TreeChop events, large-tree drops and unattended chunks still
+require in-game integration testing.
