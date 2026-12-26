@@ -1,0 +1,15 @@
+/build/
+/dist/
+/logs/
+/references/
+/TWRBot-Technical-Research.md
+__pycache__/
+*.class
+*.jar
+*.log
+*.zip
+.env
+.env.*
+.idea/
+.vscode/
+.gradle/

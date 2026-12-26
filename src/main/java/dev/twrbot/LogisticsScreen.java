@@ -1,0 +1,616 @@
+package dev.twrbot;
+
+import java.util.*;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
+
+/** Original compact two-pane logistics console; no Wurst assets or UI code. */
+public final class LogisticsScreen extends Screen {
+    private static final int BG=0xF018222A, PANEL=0xFF202D37, LINE=0xFF395361, TEXT=0xFFE1F0F0, MUTED=0xFF9DB2B9, ACCENT=0xFF69D8CD;
+    private final BlockPos looked;
+    private final String held;
+    private boolean groupView=false,groupDeleteConfirm=false;
+    private String groupName="",groupMembers="",selectedGroup="";
+    private EditBox gn,gm;private Button groupSave,groupRemove;
+    private boolean gatherView=false,queueView=false,queueMode=false,wood=false,killConfirm=false;
+    private boolean warehouseTab=false, detailView=false, input=false, requested=false, compact=false;
+    private int x,y,w,h,left,right,rw,page,ticks,rows;
+    private String selectedBot="", selectedWarehouse="", source="", target="";
+    private String draftName="",draftX="",draftY="",draftZ="",draftRules="*",draftBot="",draftItem="",draftCount="64";
+    private String message="Waiting for server...";
+    private EditBox name,px,py,pz,rules,botName,item,count;
+    private Button role,srcBtn,dstBtn,sortBtn,deliverBtn,haulBtn,followBtn,stayBtn,recoverBtn,dismissBtn,saveBtn,removeBtn;
+    private Button prev,next,summon,recallBtn,detailBtn,gatherBtn,queueToggle,queueListBtn,killBtn,workKind,workStart,equipBtn,unequipBtn,resumeBtn,pauseBtn,clearBtn;
+    private String workX="",workY="",workZ="",workRadius="16",workFilter="minecraft:coal_ore",workCount="32";
+    private String mineFilter="minecraft:coal_ore",woodFilter="#minecraft:logs";
+    private boolean autoSearch=true;
+    private java.nio.file.Path gatherPath;
+    private GatherDraft.Values savedGather;
+    private Button autoBtn;
+    private EditBox wx,wy,wz,wr,wf,wc; private int queuePage;
+    private final List<Button> rowButtons=new ArrayList<>();
+    private MenuNetwork.Snapshot snapshot;
+    public LogisticsScreen(BlockPos looked,String held) {
+        super(Component.m_237113_("TWR Logistics"));
+        this.looked=looked; this.held=held;
+        draftItem=held; if(looked!=null) setDraftPosition(looked);
+        var player=net.minecraft.client.Minecraft.m_91087_().f_91074_;
+        if(player!=null){
+            gatherPath=GatherDraft.path(player.m_20148_());
+            try{
+                var d=GatherDraft.load(gatherPath);savedGather=d;
+                wood=d.wood();autoSearch=d.auto();workX=d.x();workY=d.y();workZ=d.z();workRadius=d.radius();
+                mineFilter=d.mine();woodFilter=d.logs();workFilter=d.filter();workCount=d.count();
+            }catch(java.io.IOException|RuntimeException ex){
+                gatherPath=null;
+                org.slf4j.LoggerFactory.getLogger(LogisticsScreen.class).warn("Cannot read gather preferences; original preserved",ex);
+            }
+        }
+        if(looked!=null && workX.isBlank() && workY.isBlank() && workZ.isBlank())setWorkPosition(looked);
+    }
+    private static Component c(String value) {
+        String key=switch(value) {
+            case "Bots" -> "screen.twrbot.label_0";
+            case "[ Bots ]" -> "screen.twrbot.label_1";
+            case "Warehouses" -> "screen.twrbot.label_2";
+            case "[ Warehouses ]" -> "screen.twrbot.label_3";
+            case "Refresh" -> "screen.twrbot.label_4";
+            case "Close" -> "screen.twrbot.label_5";
+            case "Summon" -> "screen.twrbot.label_6";
+            case "New bot name" -> "screen.twrbot.label_7";
+            case "Follow" -> "screen.twrbot.label_8";
+            case "Stay" -> "screen.twrbot.label_9";
+            case "Recover" -> "screen.twrbot.label_10";
+            case "Dismiss" -> "screen.twrbot.label_11";
+            case "Source" -> "screen.twrbot.label_12";
+            case "Target" -> "screen.twrbot.label_13";
+            case "Sort" -> "screen.twrbot.label_14";
+            case "Deliver" -> "screen.twrbot.label_15";
+            case "Haul" -> "screen.twrbot.label_16";
+            case "Item ID" -> "screen.twrbot.label_17";
+            case "Count" -> "screen.twrbot.label_18";
+            case "Warehouse name" -> "screen.twrbot.label_19";
+            case "New" -> "screen.twrbot.label_20";
+            case "Looked block" -> "screen.twrbot.label_21";
+            case "Input" -> "screen.twrbot.label_22";
+            case "Storage" -> "screen.twrbot.label_23";
+            case "Item IDs / #tags / *" -> "screen.twrbot.label_24";
+            case "Held item" -> "screen.twrbot.label_25";
+            case "Any (*)" -> "screen.twrbot.label_26";
+            case "Save" -> "screen.twrbot.label_27";
+            case "Remove" -> "screen.twrbot.label_28";
+            case "Warehouse editor" -> "screen.twrbot.label_29";
+            case "Input: source only" -> "screen.twrbot.label_30";
+            case "Allow: IDs, #tags, or *" -> "screen.twrbot.label_31";
+            case "Select a bot" -> "screen.twrbot.label_32";
+            case "Summon or choose from the list" -> "screen.twrbot.label_33";
+            case "Select" -> "screen.twrbot.label_34";
+            case "TWR / LOGISTICS" -> "screen.twrbot.label_35";
+            case "Increase screen size or reduce GUI scale." -> "screen.twrbot.label_36";
+            case "Waiting for server..." -> "screen.twrbot.label_37";
+            case "Connected to server" -> "screen.twrbot.label_38";
+            case "Sending..." -> "screen.twrbot.label_39";
+            case "Connecting" -> "screen.twrbot.label_40";
+            case "Look at a chest before opening the menu" -> "screen.twrbot.label_41";
+            case "Hold an item before opening the menu" -> "screen.twrbot.label_42";
+            case "Enter X, Y and Z coordinates" -> "screen.twrbot.label_43";
+            case "Enter item IDs, #tags or *" -> "screen.twrbot.label_44";
+            case "Name: 1-32 letters, numbers, _ or -" -> "screen.twrbot.label_45";
+            case "Select a loaded bot in this dimension" -> "screen.twrbot.label_46";
+            case "Register a warehouse in this dimension first" -> "screen.twrbot.label_47";
+            case "Edit this warehouse in its own dimension, or use New" -> "screen.twrbot.label_48";
+            case "Recall" -> "screen.twrbot.recall";
+            case "Status" -> "screen.twrbot.status";
+            case "Back" -> "screen.twrbot.back";
+            case "Cargo (read only)" -> "screen.twrbot.cargo";
+            case "Cargo unavailable while unloaded" -> "screen.twrbot.cargo_unloaded";
+            case "Unknown location" -> "screen.twrbot.unknown_location";
+            case "Gather" -> "screen.twrbot.work_0";
+            case "Mine" -> "screen.twrbot.work_1";
+            case "Wood" -> "screen.twrbot.work_2";
+            case "Give tool" -> "screen.twrbot.work_3";
+            case "Take tool" -> "screen.twrbot.work_4";
+            case "Start" -> "screen.twrbot.work_5";
+            case "Queue: ON" -> "screen.twrbot.work_6";
+            case "Queue: OFF" -> "screen.twrbot.work_7";
+            case "Task queue" -> "screen.twrbot.work_8";
+            case "Resume" -> "screen.twrbot.work_9";
+            case "Pause" -> "screen.twrbot.work_10";
+            case "Clear queue" -> "screen.twrbot.work_11";
+            case "Kill bot" -> "screen.twrbot.work_12";
+            case "Confirm kill" -> "screen.twrbot.work_13";
+            case "Radius 1-32" -> "screen.twrbot.work_14";
+            case "Auto search" -> "screen.twrbot.gather_auto";
+            case "Fixed center" -> "screen.twrbot.gather_fixed";
+            case "Search around bot at task start" -> "screen.twrbot.gather_auto_hint";
+            case "Center coordinates" -> "screen.twrbot.gather_center";
+            case "Enter valid gather fields" -> "screen.twrbot.gather_invalid";
+            case "Count 1-128" -> "screen.twrbot.work_15";
+            case "Block ID / #tag" -> "screen.twrbot.work_16";
+            case "Click again to destroy bot and drop inventory" -> "screen.twrbot.work_17";
+            case "Look at a block before opening menu" -> "screen.twrbot.work_18";
+            case "Item groups" -> "screen.twrbot.group_0";
+            case "Item group" -> "screen.twrbot.group_1";
+            case "Global item groups" -> "screen.twrbot.group_2";
+            case "Shared across worlds" -> "screen.twrbot.group_3";
+            case "Group name" -> "screen.twrbot.group_4";
+            case "Item IDs / #tags" -> "screen.twrbot.group_5";
+            case "Add item" -> "screen.twrbot.group_6";
+            case "Remove item" -> "screen.twrbot.group_7";
+            case "Clear members" -> "screen.twrbot.group_8";
+            case "Members" -> "screen.twrbot.group_9";
+            case "Confirm remove" -> "screen.twrbot.group_confirm";
+            case "Delete from all worlds? Click Remove again" -> "screen.twrbot.group_delete_warning";
+            case "Remove record" -> "screen.twrbot.remove_record";
+            default -> null;
+        };
+        return key==null?Component.m_237113_(value):Component.m_237115_(key);
+    }
+    private static String tr(String key,Object... values) { return Component.m_237110_("screen.twrbot."+key,values).getString(); }
+    private Button button(String label,int bx,int by,int bw,Runnable action) {
+        return m_142416_(Button.m_253074_(c(label),b->action.run()).m_252987_(bx,by,Math.max(12,bw),20).m_253136_());
+    }
+    private EditBox field(String hint,String value,int bx,int by,int bw,int max,java.util.function.Consumer<String> changed) {
+        EditBox box=new EditBox(f_96547_,bx,by,Math.max(12,bw),20,c(hint));
+        box.m_94199_(max); box.m_94144_(value); box.m_94151_(changed); box.m_257771_(c(hint));
+        return m_142416_(box);
+    }
+    private void setDraftPosition(BlockPos pos) {
+        draftX=Integer.toString(pos.m_123341_()); draftY=Integer.toString(pos.m_123342_()); draftZ=Integer.toString(pos.m_123343_());
+    }
+    private void fillPosition() {
+        if(looked==null) { message="Look at a chest before opening the menu"; return; }
+        setDraftPosition(looked); px.m_94144_(draftX); py.m_94144_(draftY); pz.m_94144_(draftZ);
+    }
+    @Override protected void m_7856_() {
+        w=Math.min(560,f_96543_-16); h=Math.min(304,f_96544_-8);
+        x=(f_96543_-w)/2; y=(f_96544_-h)/2;
+        compact=w<300 || h<258;
+        if(!requested) { requested=true; MenuNetwork.request(); }
+        rebuild();
+    }
+    private void rebuild() {
+        m_169413_(); rowButtons.clear();
+        if(compact) { button("Close",x+8,y+40,74,()->m_7379_()); return; }
+        left=Math.max(100,w*36/100); right=x+left+12; rw=w-left-20;
+        button(warehouseTab?"Bots":"[ Bots ]",x+8,y+23,80,()->changeTab(false));
+        button(warehouseTab?"[ Warehouses ]":"Warehouses",x+92,y+23,100,()->changeTab(true));
+        button("Refresh",x+w-76,y+23,68,MenuNetwork::request);
+        rows=Math.max(1,(h-(warehouseTab?114:160))/23);
+        for(int i=0;i<rows;i++) {
+            final int row=i;
+            rowButtons.add(button("",x+8,y+49+i*23,left-9,()->selectRow(row)));
+        }
+        int pw=(left-14)/2;
+        prev=button("<",x+8,y+h-41,pw,()->{if(page>0)page--;update();});
+        next=button(">",x+12+pw,y+h-41,pw,()->{page++;update();});
+        if(warehouseTab) {
+            button(groupView?"Warehouses":"Item groups",x+8,y+h-64,left-9,()->{groupView=!groupView;page=0;rebuild();});
+            if(groupView)buildGroups();else buildWarehouse();
+        } else {
+            gatherBtn=button("Gather",x+8,y+h-110,left-9,()->{gatherView=true;detailView=queueView=false;rebuild();});
+            queueToggle=button(queueMode?"Queue: ON":"Queue: OFF",x+8,y+h-87,left-9,()->{queueMode=!queueMode;update();});
+            queueListBtn=button("Task queue",x+8,y+h-64,left-9,()->{queueView=true;gatherView=detailView=false;queuePage=0;rebuild();});
+            if(gatherView)buildGather();else if(queueView)buildQueue();else if(detailView)buildDetails();else buildBots();
+        }
+        update();
+    }
+    private void changeTab(boolean ware) { if(ware!=warehouseTab){ warehouseTab=ware;groupView=detailView=gatherView=queueView=false;page=0;rebuild(); } }
+    private void buildBots() {
+        int half=(rw-4)/2;
+        botName=field("New bot name",draftBot,right,y+76,rw-65,32,v->draftBot=v);
+        summon=button("Summon",right+rw-61,y+76,61,()->{
+            if(!validName(draftBot)) return;
+            selectedBot=draftBot.toLowerCase(Locale.ROOT); perform("summon",draftBot);
+        });
+        int third=(rw-8)/3;
+        followBtn=button("Follow",right,y+99,third,()->botAction("follow"));
+        stayBtn=button("Stay",right+third+4,y+99,third,()->botAction("stay"));
+        recallBtn=button("Recall",right+2*(third+4),y+99,rw-2*(third+4),this::recall);
+        recoverBtn=button("Recover",right,y+122,third,()->botAction("recover"));
+        dismissBtn=button("Dismiss",right+third+4,y+122,third,()->botAction("dismiss"));
+        detailBtn=button("Status",right+2*(third+4),y+122,rw-2*(third+4),()->{detailView=true;rebuild();});
+        srcBtn=button("Source",right,y+145,rw-61,()->pickWarehouse(true));
+        sortBtn=button("Sort",right+rw-57,y+145,57,()->{
+            if(requireBot() && !source.isBlank()) performWork("sort",source);
+        });
+        dstBtn=button("Target",right,y+168,rw-61,()->pickWarehouse(false));
+        deliverBtn=button("Deliver",right+rw-57,y+168,57,()->{
+            if(requireBot() && !target.isBlank()) performWork("deliver",target);
+        });
+        item=field("Item ID",draftItem,right,y+191,rw-123,256,v->draftItem=v);
+        button("...",right+rw-119,y+191,20,()->pickItem(false,false));
+        count=field("Count",draftCount,right+rw-96,y+191,36,3,v->draftCount=v);
+        haulBtn=button("Haul",right+rw-56,y+191,56,()->{
+            if(requireBot() && !source.isBlank() && !target.isBlank() && !draftItem.isBlank() && !draftCount.isBlank())
+                performWork("haul",source+" "+target+" "+draftItem+" "+draftCount);
+        });
+    }
+    private void recall() {
+        if(bot()!=null) perform("recall",selectedBot);
+    }
+    private void buildDetails() {
+        int half=(rw-4)/2;
+        recallBtn=button("Recall",right,y+167,half,this::recall);
+        killBtn=button(killConfirm?"Confirm kill":"Kill bot",right+half+4,y+167,half,()->{
+            if(bot()==null)return;
+            if(!killConfirm){killConfirm=true;update();message="Click again to destroy bot and drop inventory";return;}
+            killConfirm=false;perform("purge",selectedBot);
+        });
+        button("Back",right,y+190,rw,()->{detailView=false;killConfirm=false;rebuild();});
+    }
+    private void setWorkPosition(BlockPos p) {
+        workX=Integer.toString(p.m_123341_());workY=Integer.toString(p.m_123342_());workZ=Integer.toString(p.m_123343_());
+    }
+    private GatherDraft.Values gatherValues() {
+        return new GatherDraft.Values(wood,autoSearch,workX,workY,workZ,workRadius,mineFilter,woodFilter,workCount);
+    }
+    private void setWorkFilter(String value) {
+        workFilter=value;if(wood)woodFilter=value;else mineFilter=value;
+    }
+    private void saveGather() {
+        var d=gatherValues();
+        if(gatherPath==null || d.equals(savedGather))return;
+        try{GatherDraft.save(gatherPath,d);savedGather=d;}
+        catch(java.io.IOException|RuntimeException ex){
+            org.slf4j.LoggerFactory.getLogger(LogisticsScreen.class).warn("Cannot save gather preferences",ex);
+            message="Cannot save gather preferences";
+        }
+    }
+    @Override public void m_7861_(){saveGather();super.m_7861_();}
+    private void buildGather() {
+        int half=(rw-4)/2,third=(rw-8)/3;
+        workKind=button(wood?"Wood":"Mine",right,y+76,third,()->{
+            wood=!wood;workFilter=wood?woodFilter:mineFilter;wf.m_94144_(workFilter);update();
+        });
+        autoBtn=button(autoSearch?"Auto search":"Fixed center",right+third+4,y+76,third,()->{autoSearch=!autoSearch;update();});
+        button("Looked block",right+2*(third+4),y+76,rw-2*(third+4),()->{
+            if(looked==null){message="Look at a block before opening menu";return;}
+            autoSearch=false;setWorkPosition(looked);wx.m_94144_(workX);wy.m_94144_(workY);wz.m_94144_(workZ);update();
+        });
+        int coordWidth=third-12;
+        wx=field("X",workX,right+12,y+108,coordWidth,12,v->workX=v);
+        wy=field("Y",workY,right+third+16,y+108,coordWidth,12,v->workY=v);
+        wz=field("Z",workZ,right+2*(third+4)+12,y+108,rw-2*(third+4)-12,12,v->workZ=v);
+        wr=field("Radius 1-32",workRadius,right,y+140,half,2,v->workRadius=v);
+        wc=field("Count 1-128",workCount,right+half+4,y+140,half,3,v->workCount=v);
+        wf=field("Block ID / #tag",workFilter,right,y+172,rw-24,256,this::setWorkFilter);
+        button("...",right+rw-20,y+172,20,()->pickItem(false,true));
+        equipBtn=button("Give tool",right,y+195,half,()->botAction("equip"));
+        unequipBtn=button("Take tool",right+half+4,y+195,half,()->botAction("unequip"));
+        workStart=button("Start",right,y+218,half,()->{
+            if(!requireBot())return;
+            try {
+                int r=Integer.parseInt(workRadius),n=Integer.parseInt(workCount);
+                if(r<1||r>GatherScan.MAX_RADIUS||n<1||n>HarvestWork.MAX_COUNT||workFilter.isBlank()||workFilter.matches(".*\\s.*"))throw new IllegalArgumentException();
+                if(!autoSearch){Integer.parseInt(workX);Integer.parseInt(workY);Integer.parseInt(workZ);}
+            }catch(IllegalArgumentException e){message="Enter valid gather fields";return;}
+            saveGather();
+            performWork("gather",(wood?"wood":"mine")+" "+(autoSearch?"~ ~ ~":workX+" "+workY+" "+workZ)+" "+workRadius+" "+HarvestWork.normalizeFilter(workFilter)+" "+workCount);
+        });
+        button("Back",right+half+4,y+218,half,()->{saveGather();gatherView=false;rebuild();});
+    }
+    private void buildQueue() {
+        int half=(rw-4)/2;
+        button("<",right,y+145,half,()->{queuePage=Math.max(0,queuePage-1);});
+        button(">",right+half+4,y+145,half,()->{var b=bot();if(b!=null && (queuePage+1)*4<b.tasks().size())queuePage++;});
+        resumeBtn=button("Resume",right,y+168,half,()->perform("queue",selectedBot+" resume"));
+        pauseBtn=button("Pause",right+half+4,y+168,half,()->perform("queue",selectedBot+" pause"));
+        clearBtn=button("Clear queue",right,y+191,half,()->perform("queue",selectedBot+" clear"));
+        button("Back",right+half+4,y+191,half,()->{queueView=false;rebuild();});
+    }
+    private void performWork(String action,String args) {
+        if(queueMode)perform("queue",selectedBot+" add "+action+" "+args);
+        else perform(action,selectedBot+" "+args);
+    }
+    private void pickItem(boolean rule,boolean block) {
+        String value=block?workFilter:rule?draftRules:draftItem;
+        int comma=rule?value.lastIndexOf(','):-1;
+        String initial=value.substring(comma+1).strip();
+        if(initial.equals("*"))initial="";
+        String prefix=comma<0?"":value.substring(0,comma+1);
+        var choices=new ArrayList<>(RegistryPickerScreen.catalog(block,rule||block));
+        if(rule && !block && snapshot!=null)for(var g:snapshot.groups())
+            choices.add(new RegistryPickerScreen.Choice("@"+g.name(),c("Item group").getString()+" ("+g.members().size()+")",net.minecraft.world.item.ItemStack.f_41583_));
+        f_96541_.m_91152_(new RegistryPickerScreen(this,block?"Block selector":"Item selector",initial,choices,id->{
+            if(block){setWorkFilter(id);saveGather();}else if(rule)draftRules=prefix+id;else draftItem=id;
+        }));
+    }
+    private void pickWarehouse(boolean from) {
+        if(snapshot==null)return;
+        var options=snapshot.warehouses().stream().filter(v->v.dimension().equals(snapshot.dimension()))
+            .map(v->new RegistryPickerScreen.Choice(v.name(),(v.input()?"INPUT ":"STORAGE ")+v.pos().m_123341_()+", "+v.pos().m_123342_()+", "+v.pos().m_123343_(),new net.minecraft.world.item.ItemStack(net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(new net.minecraft.resources.ResourceLocation("minecraft","chest")))))
+            .toList();
+        if(options.isEmpty()){message="Register a warehouse in this dimension first";return;}
+        f_96541_.m_91152_(new RegistryPickerScreen(this,"Warehouse selector","",options,id->{if(from)source=id;else target=id;}));
+    }
+    private MenuNetwork.GroupRow group(String name) {
+        return snapshot==null?null:snapshot.groups().stream().filter(g->g.name().equals(name)).findFirst().orElse(null);
+    }
+    private void newGroup() {
+        selectedGroup="";groupName="";groupMembers="";groupDeleteConfirm=false;rebuild();
+    }
+    private void addGroupMember() {
+        var options=RegistryPickerScreen.catalog(false,true).stream().filter(v->!v.id().equals("*")).toList();
+        f_96541_.m_91152_(new RegistryPickerScreen(this,"Item selector","",options,id->{
+            var list=new LinkedHashSet<>(Arrays.asList(groupMembers.split(",")));
+            list.remove("");list.add(id);
+            String joined=String.join(",",list);
+            if(joined.length()<=1800)groupMembers=joined;else message="Group member limit reached";
+        }));
+    }
+    private void removeGroupMember() {
+        var options=Arrays.stream(groupMembers.split(",")).filter(v->!v.isBlank()).map(v->new RegistryPickerScreen.Choice(v,v,net.minecraft.world.item.ItemStack.f_41583_)).toList();
+        if(options.isEmpty())return;
+        f_96541_.m_91152_(new RegistryPickerScreen(this,"Item selector","",options,id->{
+            groupMembers=String.join(",",Arrays.stream(groupMembers.split(",")).filter(v->!v.equals(id)).toList());
+        }));
+    }
+    private void buildGroups() {
+        int half=(rw-4)/2;
+        gn=field("Group name",groupName,right,y+76,rw-49,32,v->groupName=v);
+        button("New",right+rw-45,y+76,45,this::newGroup);
+        gm=field("Item IDs / #tags",groupMembers,right,y+111,rw,1800,v->groupMembers=v);
+        button("Add item",right,y+134,half,this::addGroupMember);
+        button("Remove item",right+half+4,y+134,half,this::removeGroupMember);
+        button("Held item",right,y+157,half,()->{
+            if(held.isBlank()){message="Hold an item before opening the menu";return;}
+            var set=new LinkedHashSet<>(Arrays.asList(groupMembers.split(",")));set.remove("");set.add(held);gm.m_94144_(String.join(",",set));
+        });
+        button("Clear members",right+half+4,y+157,half,()->gm.m_94144_(""));
+        groupSave=button("Save",right,y+190,half,()->{
+            if(!validName(groupName)||groupMembers.isBlank())return;
+            perform("group","set "+groupName+" "+groupMembers);selectedGroup=groupName.toLowerCase(Locale.ROOT);
+        });
+        groupRemove=button("Remove",right+half+4,y+190,half,()->{
+            if(group(selectedGroup)!=null){
+                if(!groupDeleteConfirm){groupDeleteConfirm=true;message="Delete from all worlds? Click Remove again";update();return;}
+                perform("group","remove "+selectedGroup);newGroup();
+            }
+        });
+    }
+    private void buildWarehouse() {
+        int third=(rw-8)/3, half=(rw-4)/2;
+        name=field("Warehouse name",draftName,right,y+65,rw-49,32,v->draftName=v);
+        button("New",right+rw-45,y+65,45,()->newWarehouse());
+        px=field("X",draftX,right,y+88,third,12,v->draftX=v);
+        py=field("Y",draftY,right+third+4,y+88,third,12,v->draftY=v);
+        pz=field("Z",draftZ,right+2*(third+4),y+88,rw-2*(third+4),12,v->draftZ=v);
+        button("Looked block",right,y+111,half,this::fillPosition);
+        role=button(input?"Input":"Storage",right+half+4,y+111,half,()->{
+            input=!input; update();
+        });
+        rules=field("Item IDs / #tags / *",draftRules,right,y+144,rw-24,1800,v->draftRules=v);
+        button("...",right+rw-20,y+144,20,()->pickItem(true,false));
+        button("Held item",right,y+167,half,()->{
+            if(held.isBlank()) { message="Hold an item before opening the menu"; return; }
+            rules.m_94144_(draftRules.isBlank() || draftRules.equals("*")?held:draftRules+","+held);
+        });
+        button("Any (*)",right+half+4,y+167,half,()->rules.m_94144_("*"));
+        saveBtn=button("Save",right,y+190,half,()->{
+            if(!validName(draftName)) return;
+            if(draftX.isBlank() || draftY.isBlank() || draftZ.isBlank()) { message="Enter X, Y and Z coordinates"; return; }
+            var old=warehouse(selectedWarehouse);
+            if(old!=null && old.name().equalsIgnoreCase(draftName) && snapshot!=null && !old.dimension().equals(snapshot.dimension())) {
+                message="Edit this warehouse in its own dimension, or use New"; return;
+            }
+            if(!input && draftRules.isBlank()) { message="Enter item IDs, #tags or *"; return; }
+            perform("warehouse",(input?"input ":"set ")+draftName+" "+draftX+" "+draftY+" "+draftZ+(input?"":" "+draftRules));
+            selectedWarehouse=draftName.toLowerCase(Locale.ROOT);
+        });
+        removeBtn=button("Remove",right+half+4,y+190,half,()->{
+            if(!selectedWarehouse.isBlank()) { perform("warehouse","remove "+selectedWarehouse); newWarehouse(); }
+        });
+    }
+    private void newWarehouse() {
+        selectedWarehouse=""; draftName=""; draftRules="*"; input=false;
+        draftX=draftY=draftZ=""; if(looked!=null)setDraftPosition(looked);
+        rebuild();
+    }
+    private MenuNetwork.WarehouseRow warehouse(String n) {
+        if(snapshot==null) return null;
+        return snapshot.warehouses().stream().filter(v->v.name().equals(n)).findFirst().orElse(null);
+    }
+    private MenuNetwork.BotRow bot() {
+        if(snapshot==null)return null;
+        return snapshot.bots().stream().filter(v->v.name().equals(selectedBot)).findFirst().orElse(null);
+    }
+    private void selectRow(int index) {
+        if(snapshot==null)return;
+        int i=page*rows+index;
+        if(warehouseTab && groupView && i<snapshot.groups().size()) {
+            var g=snapshot.groups().get(i);selectedGroup=g.name();groupName=g.name();groupMembers=String.join(",",g.members());groupDeleteConfirm=false;rebuild();
+        } else if(warehouseTab && !groupView && i<snapshot.warehouses().size()) {
+            var r=snapshot.warehouses().get(i);selectedWarehouse=r.name();draftName=r.name();input=r.input();
+            draftRules=r.rules();setDraftPosition(r.pos());rebuild();
+        } else if(!warehouseTab && i<snapshot.bots().size()) { selectedBot=snapshot.bots().get(i).name();killConfirm=false;queuePage=0;update(); }
+    }
+    private boolean validName(String value) {
+        if(!value.matches("[A-Za-z0-9_-]{1,32}")) { message="Name: 1-32 letters, numbers, _ or -";return false; }
+        return true;
+    }
+    private boolean requireBot() {
+        var b=bot();
+        if(b==null || !b.local()) { message="Select a loaded bot in this dimension";return false; } return true;
+    }
+    private void botAction(String action) { if(requireBot())perform(action,selectedBot); }
+    private void perform(String action,String args) {
+        message="Sending..."; MenuNetwork.latestMessage=""; MenuNetwork.action(action,args);
+    }
+    private void cycle(boolean from) {
+        if(snapshot==null)return;
+        var list=snapshot.warehouses().stream().filter(v->v.dimension().equals(snapshot.dimension())).map(MenuNetwork.WarehouseRow::name).toList();
+        if(list.isEmpty()) { message="Register a warehouse in this dimension first";return; }
+        int i=list.indexOf(from?source:target);
+        String value=list.get((i+1)%list.size());
+        if(from)source=value;else target=value;update();
+    }
+    private void update() {
+        if(compact)return;
+        if(!warehouseTab && snapshot!=null && bot()==null && !snapshot.bots().isEmpty()) selectedBot=snapshot.bots().get(0).name();
+        int size=snapshot==null?0:(warehouseTab?(groupView?snapshot.groups().size():snapshot.warehouses().size()):snapshot.bots().size());
+        int maxPage=Math.max(0,(size-1)/rows); page=Math.min(page,maxPage);
+        for(int i=0;i<rowButtons.size();i++) {
+            Button button=rowButtons.get(i);int index=page*rows+i;
+            button.f_93624_=index<size;button.f_93623_=index<size;
+            if(index<size) {
+                String n=warehouseTab?(groupView?snapshot.groups().get(index).name():snapshot.warehouses().get(index).name()):snapshot.bots().get(index).name();
+                String prefix=n.equals(warehouseTab?(groupView?selectedGroup:selectedWarehouse):selectedBot)?"> ":"";
+                if(warehouseTab && !groupView && snapshot.warehouses().get(index).input())prefix+="I ";
+                if(warehouseTab && groupView)prefix+="@";
+                button.m_93666_(c(f_96547_.m_92834_(prefix+n,left-18)));
+            }
+        }
+        prev.f_93623_=page>0;next.f_93623_=page<maxPage;
+        if(warehouseTab) {
+            if(groupView) {
+                groupSave.f_93623_=snapshot!=null;groupRemove.f_93623_=group(selectedGroup)!=null;
+                groupRemove.m_93666_(c(groupDeleteConfirm?"Confirm remove":"Remove"));
+            } else {
+                role.m_93666_(c(input?"Input":"Storage"));rules.f_93623_=!input;rules.m_94190_(!input);
+                saveBtn.f_93623_=snapshot!=null;removeBtn.f_93623_=warehouse(selectedWarehouse)!=null;
+            }
+            return;
+        }
+        var b=bot();boolean local=b!=null && b.local();
+        boolean recallAvailable=b!=null && snapshot!=null && b.dimension().equals(snapshot.dimension()) && (b.loaded()||b.pos()!=null);
+        queueToggle.m_93666_(c(queueMode?"Queue: ON":"Queue: OFF"));
+        gatherBtn.f_93623_=queueListBtn.f_93623_=b!=null;
+        if(gatherView) {
+            workKind.m_93666_(c(wood?"Wood":"Mine"));autoBtn.m_93666_(c(autoSearch?"Auto search":"Fixed center"));
+            for(EditBox box:List.of(wx,wy,wz)){box.f_93623_=!autoSearch;box.m_94190_(!autoSearch);}
+            workStart.f_93623_=equipBtn.f_93623_=unequipBtn.f_93623_=local;
+        } else if(queueView) {
+            if(b!=null)queuePage=Math.min(queuePage,Math.max(0,(b.tasks().size()-1)/4));
+            resumeBtn.f_93623_=pauseBtn.f_93623_=clearBtn.f_93623_=local;
+        } else if(detailView) {
+            recallBtn.f_93623_=recallAvailable;killBtn.f_93623_=b!=null;
+            killBtn.m_93666_(c(killConfirm?"Confirm kill":b!=null && !b.local()?"Remove record":"Kill bot"));
+        } else {
+            summon.f_93623_=snapshot!=null && snapshot.bots().size()<snapshot.limit();
+            followBtn.f_93623_=stayBtn.f_93623_=recoverBtn.f_93623_=dismissBtn.f_93623_=local;
+            recallBtn.f_93623_=recallAvailable;detailBtn.f_93623_=b!=null;
+            var sourceRow=warehouse(source);var targetRow=warehouse(target);
+            boolean sourceOk=sourceRow!=null && sourceRow.dimension().equals(snapshot.dimension());
+            boolean targetOk=targetRow!=null && targetRow.dimension().equals(snapshot.dimension());
+            srcBtn.m_93666_(c(f_96547_.m_92834_(tr("from",sourceOk?source:c("Select").getString()),rw-70)));
+            dstBtn.m_93666_(c(f_96547_.m_92834_(tr("to",targetOk?target:c("Select").getString()),rw-70)));
+            sortBtn.f_93623_=local && sourceOk && sourceRow.input();
+            deliverBtn.f_93623_=local && targetOk;
+            haulBtn.f_93623_=local && sourceOk && targetOk && !source.equals(target);
+        }
+    }
+    @Override public void m_86600_() {
+        super.m_86600_();
+        if(++ticks%40==0){MenuNetwork.request();if(gatherView)saveGather();}
+        if(!compact) {
+            if(warehouseTab && groupView) {gn.m_94120_();gm.m_94120_();}
+            else if(warehouseTab) { name.m_94120_(); px.m_94120_(); py.m_94120_(); pz.m_94120_(); rules.m_94120_(); }
+            else if(gatherView) {wx.m_94120_();wy.m_94120_();wz.m_94120_();wr.m_94120_();wf.m_94120_();wc.m_94120_();}
+            else if(!detailView && !queueView) { botName.m_94120_(); item.m_94120_(); count.m_94120_(); }
+        }
+        if(MenuNetwork.latest!=snapshot) {
+            snapshot=MenuNetwork.latest;
+            if(!MenuNetwork.latestMessage.isBlank())message=MenuNetwork.latestMessage;
+            else if(message.equals("Waiting for server..."))message="Connected to server";
+            update();
+        }
+    }
+    @Override public boolean m_7043_() { return false; }
+    @Override public boolean m_7933_(int key,int scan,int modifiers) {
+        if(key==GLFW.GLFW_KEY_TAB && !compact) {
+            if(warehouseTab && groupView && gm.m_93696_()){addGroupMember();return true;}
+            if(warehouseTab && !groupView && rules.m_93696_()){pickItem(true,false);return true;}
+            if(gatherView && wf.m_93696_()){pickItem(false,true);return true;}
+            if(!warehouseTab && !detailView && !gatherView && !queueView && item.m_93696_()){pickItem(false,false);return true;}
+        }
+        if(MenuKeys.OPEN.m_90832_(key,scan)) { m_7379_(); return true; }
+        return super.m_7933_(key,scan,modifiers);
+    }
+    private void label(GuiGraphics g,String text,int xx,int yy,int color,int available) {
+        g.m_280056_(f_96547_,f_96547_.m_92834_(c(text).getString(),Math.max(1,available)),xx,yy,color,false);
+    }
+    private void drawDetails(GuiGraphics g,MenuNetwork.BotRow b,int mx,int my) {
+        if(b==null)return;
+        String hp=b.loaded()?String.format(Locale.ROOT,"%.1f / %.1f",b.health(),b.maxHealth()):"-";
+        label(g,tr("health",hp),right,y+80,TEXT,rw);
+        label(g,b.dimension().isBlank()?c("Unknown location").getString():b.dimension(),right,y+93,MUTED,rw);
+        if(b.pos()!=null) {
+            var p=b.pos();
+            label(g,tr(b.loaded()?"position":"last_position",p.m_123341_(),p.m_123342_(),p.m_123343_()),right,y+106,TEXT,rw);
+        } else label(g,"Unknown location",right,y+106,MUTED,rw);
+        label(g,"Cargo (read only)",right,y+122,ACCENT,rw);
+        if(!b.loaded()) { label(g,"Cargo unavailable while unloaded",right,y+140,MUTED,rw);return; }
+        int cell=18;
+        for(int i=0;i<9;i++) {
+            int sx=right+i*cell,sy=y+136;
+            g.m_280509_(sx,sy,sx+17,sy+17,LINE);
+            g.m_280509_(sx+1,sy+1,sx+16,sy+16,0xFF10191F);
+            if(i>=b.cargo().size())continue;
+            var slot=b.cargo().get(i);
+            if(slot.count()==0 || slot.itemId().isBlank())continue;
+            var id=net.minecraft.resources.ResourceLocation.m_135820_(slot.itemId());
+            var item=id==null?null:net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(id);
+            if(item==null)continue;
+            var stack=new net.minecraft.world.item.ItemStack(item,slot.count());
+            g.m_280480_(stack,sx+1,sy+1);
+            g.m_280370_(f_96547_,stack,sx+1,sy+1);
+            if(mx>=sx && mx<sx+18 && my>=sy && my<sy+18)
+                g.m_280557_(f_96547_,c(slot.itemId()+" x"+slot.count()),mx,my);
+        }
+    }
+    @Override public void m_88315_(GuiGraphics g,int mouseX,int mouseY,float partial) {
+        g.m_280509_(0,0,f_96543_,f_96544_,0x88081118);
+        g.m_280509_(x,y,x+w,y+h,BG);
+        g.m_280509_(x,y,x+w,y+2,ACCENT);
+        label(g,"TWR / LOGISTICS",x+8,y+9,ACCENT,w-16);
+        if(compact) {
+            label(g,"Increase screen size or reduce GUI scale.",x+8,y+25,TEXT,w-16);
+            super.m_88315_(g,mouseX,mouseY,partial);return;
+        }
+        g.m_280509_(x+5,y+46,x+left+3,y+h-18,PANEL);
+        g.m_280509_(x+left+7,y+46,x+w-5,y+h-18,PANEL);
+        if(warehouseTab && groupView) {
+            label(g,"Global item groups",right,y+50,ACCENT,rw);
+            label(g,"Shared across worlds",right,y+63,MUTED,rw);
+            label(g,c("Members").getString()+": "+Arrays.stream(groupMembers.split(",")).filter(v->!v.isBlank()).count(),right,y+99,MUTED,rw);
+        } else if(warehouseTab) {
+            label(g,"Warehouse editor",right,y+50,ACCENT,rw);
+            label(g,input?"Input: source only":"Allow: IDs, #tags, or *",right,y+133,MUTED,rw);
+        } else {
+            var b=bot();
+            label(g,b==null?"Select a bot":b.name(),right,y+50,ACCENT,rw);
+            if(!gatherView)label(g,b==null?"Summon or choose from the list":b.status(),right,y+63,MUTED,rw);
+            if(gatherView){
+                label(g,b==null?"Select a bot":"Tool: "+(b.tool().isBlank()?"-":b.tool())+" | "+b.status(),right,y+63,MUTED,rw);
+                int third=(rw-8)/3,half=(rw-4)/2;
+                label(g,autoSearch?"Search around bot at task start":"Center coordinates",right,y+98,ACCENT,rw);
+                label(g,"X",right,y+114,MUTED,12);label(g,"Y",right+third+4,y+114,MUTED,12);label(g,"Z",right+2*(third+4),y+114,MUTED,12);
+                label(g,"Radius 1-32",right,y+130,MUTED,half);label(g,"Count 1-128",right+half+4,y+130,MUTED,half);
+                label(g,"Block ID / #tag",right,y+162,MUTED,rw);
+            }
+            else if(queueView && b!=null) {
+                label(g,"Queue "+b.tasks().size()+(b.queuePaused()?" paused":" running"),right,y+78,ACCENT,rw);
+                for(int i=0;i<4 && queuePage*4+i<b.tasks().size();i++)
+                    label(g,(queuePage*4+i+1)+". "+b.tasks().get(queuePage*4+i),right,y+92+i*12,TEXT,rw);
+            }
+            else if(detailView) {drawDetails(g,b,mouseX,mouseY);if(b!=null)label(g,"Tool: "+(b.tool().isBlank()?"-":b.tool()),right,y+155,MUTED,rw);}
+        }
+        String summary=snapshot==null?"Connecting":warehouseTab?(groupView?c("Item groups").getString()+" "+snapshot.groups().size():tr("warehouses",snapshot.totalWarehouses())):tr("bots",snapshot.bots().size(),snapshot.limit());
+        label(g,summary,x+w-148,y+9,TEXT,140);
+        g.m_280509_(x+8,y+h-17,x+w-8,y+h-16,LINE);
+        label(g,message,x+8,y+h-12,TEXT,w-16);
+        if(mouseY>=y+h-16 && mouseY<=y+h && mouseX>=x && mouseX<=x+w && f_96547_.m_92895_(message)>w-16)
+            g.m_280557_(f_96547_,c(message),mouseX,mouseY);
+        super.m_88315_(g,mouseX,mouseY,partial);
+    }
+}
+
+
+
+

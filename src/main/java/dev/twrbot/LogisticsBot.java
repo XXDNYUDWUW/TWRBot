@@ -1,0 +1,317 @@
+package dev.twrbot;
+
+import java.util.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.block.entity.*;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.items.*;
+import net.minecraftforge.network.NetworkHooks;
+import net.minecraftforge.registries.ForgeRegistries;
+
+public final class LogisticsBot extends PathfinderMob {
+    UUID owner;
+    String botName="";
+    final ItemStackHandler cargo=new ItemStackHandler(9);
+    final TaskQueue queue=new TaskQueue();
+    ItemStack tool=ItemStack.f_41583_;
+    private HarvestWork gather;
+    private enum Mode { IDLE,FOLLOW,LOAD,DELIVER,SORT_LOAD,SORT_DELIVER,GATHER }
+    private Mode mode=Mode.IDLE;
+    private String source,target;
+    private ResourceLocation item;
+    private int amount, ticks;
+    private long sortedItems;
+    private int positionTicks;
+    private final Set<String> skippedTargets=new HashSet<>();
+    private final Set<String> unreachableTargets=new HashSet<>();
+    public LogisticsBot(EntityType<? extends PathfinderMob> type,Level level) {
+        super(type,level); m_21530_();
+    }
+    void assign(UUID owner,String name) {
+        this.owner=owner; botName=name; m_6593_(Component.m_237113_("Bot: "+name)); m_20340_(true);
+    }
+    boolean empty() {
+        for(int i=0;i<cargo.getSlots();i++) if(!cargo.getStackInSlot(i).m_41619_()) return false;
+        return true;
+    }
+    String status() {
+        String sorting=(mode==Mode.SORT_LOAD || mode==Mode.SORT_DELIVER)?" from "+source+"; sorted "+sortedItems:"";
+        String route=(mode==Mode.LOAD || mode==Mode.SORT_LOAD)?" -> "+source:
+            (mode==Mode.DELIVER || mode==Mode.SORT_DELIVER)?" -> "+target:"";
+        String work=mode==Mode.GATHER && gather!=null?gather.status(tool):mode+sorting+route;
+        return work+"; cargo "+(empty()?"empty":"loaded")+"; queue "+queue.list().size()+(queue.paused()?" (paused)":"");
+    }
+    void sort(String source) {
+        if(!empty()) throw new IllegalArgumentException("Recover or deliver existing cargo first");
+        clearMotion(); this.source=source; target=null; sortedItems=0; ticks=0; skippedTargets.clear(); unreachableTargets.clear(); mode=Mode.SORT_LOAD;
+    }
+    private void clearMotion() { mode=Mode.IDLE; m_21573_().m_26573_(); }
+    void stop() { clearMotion(); queue.pause(); }
+    void gather(HarvestWork job) {
+        if(!empty())throw new IllegalArgumentException("Recover or deliver existing cargo first");
+        clearMotion(); gather=job; mode=Mode.GATHER; ticks=0;
+    }
+    private void startQueued(ServerPlayer player) {
+        var task=queue.next(); if(task==null)return;
+        StringBuilder response=new StringBuilder();
+        int ok=BotCommands.runPlayer(player,task.action(),botName+" "+task.args(),response::append);
+        if(ok==1)queue.accepted();
+        else { queue.pause(); player.m_213846_(Component.m_237113_("[TWRBot "+botName+"] Queue paused: "+response)); }
+    }
+    void follow() { stop(); mode=Mode.FOLLOW; }
+    void haul(String source,String target,ResourceLocation item,int amount) {
+        if(!empty()) throw new IllegalArgumentException("Recover or deliver existing cargo first");
+        this.source=source; this.target=target; this.item=item; this.amount=amount;
+        ticks=0; mode=Mode.LOAD; m_21573_().m_26573_();
+    }
+    void deliver(String target) {
+        if(empty()) throw new IllegalArgumentException("Cargo is empty");
+        this.target=target; ticks=0; mode=Mode.DELIVER; m_21573_().m_26573_();
+    }
+    static IItemHandler handler(ServerLevel level,ServerPlayer player,BlockPos pos) {
+        if(!level.m_46749_(pos) || !level.m_7966_(player,pos)) return null;
+        var be=level.m_7702_(pos);
+        if(!(be instanceof ChestBlockEntity || be instanceof BarrelBlockEntity)) return null;
+        if(be instanceof ChestBlockEntity && level.m_8055_(pos).m_61143_(ChestBlock.f_51479_)!=ChestType.SINGLE) return null;
+        return be.getCapability(ForgeCapabilities.ITEM_HANDLER).orElse(null);
+    }
+    /** Routing only reads loaded, permitted containers and simulates insertion. */
+    private SortPlanner.Candidate chooseTarget(ServerLevel level,ServerPlayer player,BotDatabase db,ItemStack stack) {
+        var options=new ArrayList<SortPlanner.Candidate>();
+        for(var w:db.warehouses(owner)) {
+            if(w.input() || w.name().equals(source) || !w.dimension().equals(BotDatabase.dimension(level))
+                || skippedTargets.contains(w.name()) || unreachableTargets.contains(w.name())) continue;
+            int specificity=w.specificity(stack);
+            if(specificity==0) continue;
+            var h=handler(level,player,w.pos());
+            if(h==null) continue;
+            int capacity=stack.m_41613_()-ItemHandlerHelper.insertItem(h,stack.m_41777_(),true).m_41613_();
+            options.add(new SortPlanner.Candidate(w.name(),specificity,
+                m_20238_(Vec3.m_82512_(w.pos())),capacity));
+        }
+        var ranked=SortPlanner.rank(options,skippedTargets);
+        return ranked.isEmpty()?null:ranked.get(0);
+    }
+    private ItemStack firstCargo() {
+        for(int i=0;i<cargo.getSlots();i++) if(!cargo.getStackInSlot(i).m_41619_()) return cargo.getStackInSlot(i);
+        return ItemStack.f_41583_;
+    }
+    private boolean reroute(ServerLevel level,ServerPlayer player,BotDatabase db,String why) {
+        if(target!=null) skippedTargets.add(target);
+        var next=chooseTarget(level,player,db,firstCargo());
+        if(next==null) { fail(player,why+"; no alternative; cargo preserved (sorted "+sortedItems+")"); return false; }
+        target=next.name(); ticks=0; m_21573_().m_26573_(); return true;
+    }
+    private void sortLoad(ServerLevel level,ServerPlayer player,BotDatabase db,IItemHandler h) {
+        boolean hasItems=false;
+        skippedTargets.clear();
+        for(int i=0;i<h.getSlots();i++) {
+            ItemStack sample=h.extractItem(i,64,true);
+            if(sample.m_41619_()) {
+                if(!h.getStackInSlot(i).m_41619_()) hasItems=true;
+                continue;
+            }
+            hasItems=true;
+            var next=chooseTarget(level,player,db,sample);
+            if(next==null) continue;
+            int accepted=sample.m_41613_()-ItemHandlerHelper.insertItem(cargo,sample.m_41777_(),true).m_41613_();
+            int count=Math.min(accepted,next.capacity());
+            if(count<=0) continue;
+            var got=h.extractItem(i,count,false);
+            if(got.m_41619_()) continue;
+            var rest=ItemHandlerHelper.insertItem(cargo,got,false);
+            if(!rest.m_41619_()) {
+                rest=h.insertItem(i,rest,false);
+                if(!rest.m_41619_()) m_19983_(rest);
+            }
+            if(empty()) continue;
+            target=next.name(); mode=Mode.SORT_DELIVER; ticks=0; return;
+        }
+        if(hasItems) fail(player,"No eligible destination for remaining input; sorted "+sortedItems+" items");
+        else finish(player,"Input empty; sorted "+sortedItems+" items");
+    }
+    private void sortDeliver(ServerLevel level,ServerPlayer player,BotDatabase db,BotDatabase.Warehouse w,IItemHandler h) {
+        for(int i=0;i<cargo.getSlots();i++) {
+            var stack=cargo.getStackInSlot(i);
+            if(stack.m_41619_() || !w.accepts(stack)) continue;
+            int can=stack.m_41613_()-ItemHandlerHelper.insertItem(h,stack.m_41777_(),true).m_41613_();
+            if(can<=0) continue;
+            var got=cargo.extractItem(i,can,false);
+            int extracted=got.m_41613_();
+            var rest=ItemHandlerHelper.insertItem(h,got,false);
+            sortedItems+=extracted-rest.m_41613_();
+            if(!rest.m_41619_()) cargo.insertItem(i,rest,false);
+        }
+        if(empty()) {
+            skippedTargets.clear(); target=null; mode=Mode.SORT_LOAD; ticks=0;
+        } else reroute(level,player,db,"Target full or rules changed");
+    }
+    void finish(ServerPlayer player,String why) { clearMotion(); player.m_213846_(Component.m_237113_("[TWRBot "+botName+"] "+why)); }
+    void fail(ServerPlayer player,String why) {
+        stop(); player.m_213846_(Component.m_237113_("[TWRBot "+botName+"] "+why));
+    }
+    @Override public void m_8119_() {
+        // A manually retired legacy entity may reappear when its old chunk loads.
+        // Remove the actual entity, with its cargo, rather than replacing it.
+        if(m_20193_() instanceof ServerLevel l && owner!=null && BotDatabase.get(l.m_7654_()).retired(m_20148_(),owner)) {
+            m_142687_(Entity.RemovalReason.KILLED);return;
+        }
+        super.m_8119_();
+        if(!(m_20193_() instanceof ServerLevel level) || owner==null) return;
+        if(++positionTicks%20==0) remember(level);
+        if(mode==Mode.IDLE) {
+            if(positionTicks%10==0 && queue.next()!=null) {
+                var p=level.m_7654_().m_6846_().m_11259_(owner);
+                if(p!=null && p.m_20193_()==level)startQueued(p);
+            }
+            return;
+        }
+        if(++ticks%10!=0) return;
+        ServerPlayer player=level.m_7654_().m_6846_().m_11259_(owner);
+        if(player==null || player.m_20193_()!=level) { m_21573_().m_26573_(); ticks=0; return; }
+        if(mode==Mode.GATHER) {
+            gather.tick(this,level,player);
+            return;
+        }
+        if(mode==Mode.FOLLOW) {
+            if(m_20238_(player.m_20182_())>9) m_21573_().m_5624_(player,1);
+            else m_21573_().m_26573_();
+            return;
+        }
+        var db=BotDatabase.get(level.m_7654_());
+        if(ticks>1200) {
+            if(mode==Mode.SORT_DELIVER) {
+                unreachableTargets.add(target);
+                reroute(level,player,db,"Destination path timed out");
+            }
+            else fail(player,"Task timeout; cargo preserved");
+            return;
+        }
+        boolean sortingDelivery=mode==Mode.SORT_DELIVER;
+        var w=db.warehouse(owner,(mode==Mode.LOAD || mode==Mode.SORT_LOAD)?source:target);
+        if(w==null || !w.dimension().equals(BotDatabase.dimension(level))
+            || (mode==Mode.SORT_LOAD && !w.input())
+            || (sortingDelivery && (w.input() || w.name().equals(source) || !w.accepts(firstCargo())))) {
+            if(sortingDelivery) reroute(level,player,db,"Warehouse missing or rule changed");
+            else fail(player,"Warehouse missing, wrong dimension or input role changed");
+            return;
+        }
+        var h=handler(level,player,w.pos());
+        if(h==null) {
+            if(sortingDelivery) reroute(level,player,db,"Warehouse unavailable or chunk unloaded");
+            else fail(player,"Warehouse unavailable or chunk unloaded");
+            return;
+        }
+        if(sortingDelivery) {
+            ItemStack sample=firstCargo();
+            if(ItemHandlerHelper.insertItem(h,sample.m_41777_(),true).m_41613_()==sample.m_41613_()) {
+                reroute(level,player,db,"Warehouse full"); return;
+            }
+        }
+        var center=Vec3.m_82512_(w.pos());
+        var hit=level.m_45547_(new ClipContext(m_146892_(),center,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,this));
+        if(m_20238_(center)>6.25 || !w.pos().equals(hit.m_82425_())) {
+            var path=m_21573_().m_7864_(w.pos(),1);
+            if(path!=null) m_21573_().m_26536_(path,1);
+            return;
+        }
+        m_21573_().m_26573_();
+        if(mode==Mode.SORT_LOAD) {
+            sortLoad(level,player,db,h);
+        } else if(mode==Mode.SORT_DELIVER) {
+            sortDeliver(level,player,db,w,h);
+        } else if(mode==Mode.LOAD) {
+            var dest=db.warehouse(owner,target);
+            if(dest==null || !dest.dimension().equals(BotDatabase.dimension(level)) ||
+               !dest.accepts(new ItemStack(ForgeRegistries.ITEMS.getValue(item)))) {
+                fail(player,"Target rule changed or destination unavailable"); return;
+            }
+            int remaining=amount;
+            for(int i=0;i<h.getSlots() && remaining>0;i++) {
+                ItemStack sample=h.extractItem(i,remaining,true);
+                if(sample.m_41619_() || !item.equals(ForgeRegistries.ITEMS.getKey(sample.m_41720_()))) continue;
+                int can=sample.m_41613_()-ItemHandlerHelper.insertItem(cargo,sample,true).m_41613_();
+                if(can<=0) continue;
+                ItemStack got=h.extractItem(i,can,false);
+                ItemStack rest=ItemHandlerHelper.insertItem(cargo,got,false);
+                remaining-=got.m_41613_()-rest.m_41613_();
+                if(!rest.m_41619_()) { rest=h.insertItem(i,rest,false); if(!rest.m_41619_()) m_19983_(rest); }
+            }
+            if(empty()) { fail(player,"No requested items available"); return; }
+            mode=Mode.DELIVER; ticks=0;
+        } else {
+            for(int i=0;i<cargo.getSlots();i++) {
+                ItemStack stack=cargo.getStackInSlot(i);
+                if(stack.m_41619_() || !w.accepts(stack)) continue;
+                int can=stack.m_41613_()-ItemHandlerHelper.insertItem(h,stack,true).m_41613_();
+                if(can<=0) continue;
+                ItemStack got=cargo.extractItem(i,can,false);
+                ItemStack rest=ItemHandlerHelper.insertItem(h,got,false);
+                if(!rest.m_41619_()) cargo.insertItem(i,rest,false);
+            }
+            if(empty()) finish(player,"Delivery complete");
+            else fail(player,"Destination full or rule rejected cargo; remaining cargo preserved");
+        }
+        var be=level.m_7702_(w.pos()); if(be!=null) be.m_6596_();
+    }
+    @Override public void m_7380_(CompoundTag tag) {
+        super.m_7380_(tag); if(owner!=null) tag.m_128362_("BotOwner",owner);
+        tag.m_128359_("BotName",botName); tag.m_128365_("Cargo",cargo.serializeNBT());
+        tag.m_128365_("WorkTool",tool.m_41739_(new CompoundTag()));
+        var tasks=new net.minecraft.nbt.ListTag();
+        for(var task:queue.list()) { var t=new CompoundTag();t.m_128359_("Action",task.action());t.m_128359_("Args",task.args());tasks.add(t); }
+        tag.m_128365_("WorkQueue",tasks);
+    }
+    @Override public void m_7378_(CompoundTag tag) {
+        super.m_7378_(tag); if(tag.m_128403_("BotOwner")) owner=tag.m_128342_("BotOwner");
+        botName=tag.m_128461_("BotName"); cargo.deserializeNBT(tag.m_128469_("Cargo")); mode=Mode.IDLE;
+        tool=ItemStack.m_41712_(tag.m_128469_("WorkTool"));
+        queue.clear();var tasks=tag.m_128437_("WorkQueue",10);
+        for(int i=0;i<Math.min(tasks.size(),TaskQueue.MAX);i++) {
+            var t=tasks.m_128728_(i);
+            try {queue.add(new TaskQueue.Task(t.m_128461_("Action"),t.m_128461_("Args")));}catch(IllegalArgumentException ignored){}
+        }
+        if(!queue.list().isEmpty())queue.pause();
+    }
+    void remember(ServerLevel level) {
+        var db=BotDatabase.get(level.m_7654_());
+        var record=db.bot(m_20148_());
+        if(record!=null && owner!=null && owner.equals(record.owner()))
+            db.remember(m_20148_(),BotDatabase.dimension(level),m_20183_());
+    }
+    @Override public void m_142687_(Entity.RemovalReason reason) {
+        if(m_20193_() instanceof ServerLevel l && owner!=null &&
+            (reason==Entity.RemovalReason.KILLED || reason==Entity.RemovalReason.DISCARDED)) {
+            if(reason==Entity.RemovalReason.KILLED) {
+                if(!tool.m_41619_()) { m_19983_(tool);tool=ItemStack.f_41583_; }
+                for(int i=0;i<cargo.getSlots();i++) {
+                    var s=cargo.extractItem(i,64,false); if(!s.m_41619_()) m_19983_(s);
+                }
+            }
+            BotDatabase.get(l.m_7654_()).release(m_20148_());
+        }
+        if(m_20193_() instanceof ServerLevel l && owner!=null &&
+            reason==Entity.RemovalReason.UNLOADED_TO_CHUNK) remember(l);
+        super.m_142687_(reason);
+    }
+    @Override public Packet<ClientGamePacketListener> m_5654_() { return NetworkHooks.getEntitySpawningPacket(this); }
+}
+
+
+
+
+
