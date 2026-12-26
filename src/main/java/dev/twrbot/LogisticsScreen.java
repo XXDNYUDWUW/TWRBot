@@ -18,9 +18,9 @@ public final class LogisticsScreen extends Screen {
     private String groupName="",groupMembers="",selectedGroup="";
     private EditBox gn,gm;private Button groupSave,groupRemove,defaultBtn,clearDefaultBtn;
     private boolean gatherView=false,queueView=false,queueMode=false,wood=false,killConfirm=false;
-    private boolean warehouseTab=false, detailView=false, input=false, requested=false, compact=false;
-    private int x,y,w,h,left,right,rw,page,ticks,rows;
-    private String selectedBot="", selectedWarehouse="", source="", target="";
+    private boolean newBotView=false,warehouseTab=false, detailView=false, input=false, requested=false, compact=false;
+    private int x,y,w,h,left,right,rw,page,ticks,rows,pendingSince;
+    private String pendingBot="", selectedBot="", selectedWarehouse="", source="", target="";
     private String draftName="",draftX="",draftY="",draftZ="",draftRules="*",draftBot="",draftItem="",draftCount="64";
     private String message="Waiting for server...";
     private EditBox name,px,py,pz,rules,botName,item,count;
@@ -55,6 +55,13 @@ public final class LogisticsScreen extends Screen {
     }
     private static Component c(String value) {
         String key=switch(value) {
+            case "No summon response" -> "screen.twrbot.no_summon_response";
+            case "New bot" -> "screen.twrbot.new_bot";
+            case "[ New bot ]" -> "screen.twrbot.new_bot_active";
+            case "Choose from the list" -> "screen.twrbot.choose_bot";
+            case "Spawn near you" -> "screen.twrbot.spawn_near";
+            case "Bot limit reached" -> "screen.twrbot.bot_limit";
+            case "Name already exists" -> "screen.twrbot.duplicate_name";
             case "Bots" -> "screen.twrbot.label_0";
             case "[ Bots ]" -> "screen.twrbot.label_1";
             case "Warehouses" -> "screen.twrbot.label_2";
@@ -188,9 +195,12 @@ public final class LogisticsScreen extends Screen {
         m_169413_(); rowButtons.clear();
         if(compact) { button("Close",x+8,y+40,74,()->m_7379_()); return; }
         left=Math.max(100,w*36/100); right=x+left+12; rw=w-left-20;
-        button(warehouseTab?"Bots":"[ Bots ]",x+8,y+23,80,()->changeTab(false));
-        button(warehouseTab?"[ Warehouses ]":"Warehouses",x+92,y+23,100,()->changeTab(true));
-        button("Refresh",x+w-76,y+23,68,MenuNetwork::request);
+        int tabWidth=(w-16-60-12-18)/3;
+        button(!warehouseTab&&!newBotView?"[ Bots ]":"Bots",x+8,y+23,tabWidth,()->changeTab(false));
+        button(newBotView?"[ New bot ]":"New bot",x+12+tabWidth,y+23,tabWidth,this::openNewBot);
+        button(warehouseTab?"[ Warehouses ]":"Warehouses",x+16+2*tabWidth,y+23,tabWidth+18,()->changeTab(true));
+        button("Refresh",x+w-68,y+23,60,MenuNetwork::request);
+        if(newBotView){buildNewBot();update();return;}
         rows=Math.max(1,(h-(warehouseTab?137:160))/23);
         for(int i=0;i<rows;i++) {
             final int row=i;
@@ -211,33 +221,51 @@ public final class LogisticsScreen extends Screen {
         }
         update();
     }
-    private void changeTab(boolean ware) { if(ware!=warehouseTab){ warehouseTab=ware;groupView=storageGroupView=detailView=gatherView=queueView=false;page=0;rebuild(); } }
-    private void buildBots() {
-        int half=(rw-4)/2;
-        botName=field("New bot name",draftBot,right,y+76,rw-65,32,v->draftBot=v);
-        summon=button("Summon",right+rw-61,y+76,61,()->{
-            if(!validName(draftBot)) return;
-            selectedBot=draftBot.toLowerCase(Locale.ROOT); perform("summon",draftBot);
+    private void changeTab(boolean ware) {
+        if(newBotView||ware!=warehouseTab){
+            newBotView=false;warehouseTab=ware;groupView=storageGroupView=detailView=gatherView=queueView=false;page=0;rebuild();
+        }
+    }
+    private void openNewBot(){
+        if(newBotView)return;
+        newBotView=true;warehouseTab=groupView=storageGroupView=detailView=gatherView=queueView=false;
+        page=0;rebuild();
+    }
+    private boolean nameExists(String candidate){
+        return snapshot!=null&&snapshot.bots().stream().anyMatch(b->b.name().equalsIgnoreCase(candidate));
+    }
+    private boolean canSummon(){
+        return snapshot!=null&&snapshot.bots().size()<snapshot.limit()&&pendingBot.isEmpty()
+            &&draftBot.matches("[A-Za-z0-9_-]{1,32}")&&!nameExists(draftBot);
+    }
+    private void buildNewBot(){
+        int formWidth=Math.min(300,w-36), fx=x+(w-formWidth)/2;
+        botName=field("New bot name",draftBot,fx,y+110,formWidth,32,v->{draftBot=v;update();});
+        summon=button("Summon",fx,y+152,formWidth,()->{
+            if(!validName(draftBot)||!canSummon())return;
+            pendingBot=draftBot.toLowerCase(Locale.ROOT);pendingSince=ticks;perform("summon",draftBot);update();
         });
+    }
+    private void buildBots() {
         int third=(rw-8)/3;
-        followBtn=button("Follow",right,y+99,third,()->botAction("follow"));
-        stayBtn=button("Stay",right+third+4,y+99,third,()->botAction("stay"));
-        recallBtn=button("Recall",right+2*(third+4),y+99,rw-2*(third+4),this::recall);
-        recoverBtn=button("Recover",right,y+122,third,()->botAction("recover"));
-        dismissBtn=button("Dismiss",right+third+4,y+122,third,()->botAction("dismiss"));
-        detailBtn=button("Status",right+2*(third+4),y+122,rw-2*(third+4),()->{detailView=true;rebuild();});
-        srcBtn=button("Source",right,y+145,rw-61,()->pickWarehouse(true));
-        sortBtn=button("Sort",right+rw-57,y+145,57,()->{
+        followBtn=button("Follow",right,y+76,third,()->botAction("follow"));
+        stayBtn=button("Stay",right+third+4,y+76,third,()->botAction("stay"));
+        recallBtn=button("Recall",right+2*(third+4),y+76,rw-2*(third+4),this::recall);
+        recoverBtn=button("Recover",right,y+99,third,()->botAction("recover"));
+        dismissBtn=button("Dismiss",right+third+4,y+99,third,()->botAction("dismiss"));
+        detailBtn=button("Status",right+2*(third+4),y+99,rw-2*(third+4),()->{detailView=true;rebuild();});
+        srcBtn=button("Source",right,y+122,rw-61,()->pickWarehouse(true));
+        sortBtn=button("Sort",right+rw-57,y+122,57,()->{
             if(requireBot() && !source.isBlank()) performWork("sort",source);
         });
-        dstBtn=button("Target",right,y+168,rw-61,()->pickWarehouse(false));
-        deliverBtn=button("Deliver",right+rw-57,y+168,57,()->{
+        dstBtn=button("Target",right,y+145,rw-61,()->pickWarehouse(false));
+        deliverBtn=button("Deliver",right+rw-57,y+145,57,()->{
             if(requireBot() && !target.isBlank()) performWork("deliver",target);
         });
-        item=field("Item ID",draftItem,right,y+191,rw-123,256,v->draftItem=v);
-        button("...",right+rw-119,y+191,20,()->pickItem(false,false));
-        count=field("Count",draftCount,right+rw-96,y+191,36,4,v->draftCount=v);
-        haulBtn=button("Haul",right+rw-56,y+191,56,()->{
+        item=field("Item ID",draftItem,right,y+168,rw-123,256,v->draftItem=v);
+        button("...",right+rw-119,y+168,20,()->pickItem(false,false));
+        count=field("Count",draftCount,right+rw-96,y+168,36,4,v->draftCount=v);
+        haulBtn=button("Haul",right+rw-56,y+168,56,()->{
             if(requireBot() && !source.isBlank() && !target.isBlank() && !draftItem.isBlank() && !draftCount.isBlank())
                 performWork("haul",source+" "+target+" "+draftItem+" "+draftCount);
         });
@@ -474,6 +502,7 @@ public final class LogisticsScreen extends Screen {
     }
     private void update() {
         if(compact)return;
+        if(newBotView){summon.f_93623_=canSummon();return;}
         if(!warehouseTab && snapshot!=null && bot()==null && !snapshot.bots().isEmpty()) selectedBot=snapshot.bots().get(0).name();
         int size=snapshot==null?0:(warehouseTab?(groupView?groupRows().size():snapshot.warehouses().size()):snapshot.bots().size());
         int maxPage=Math.max(0,(size-1)/rows); page=Math.min(page,maxPage);
@@ -518,7 +547,6 @@ public final class LogisticsScreen extends Screen {
             recallBtn.f_93623_=recallAvailable;killBtn.f_93623_=b!=null;
             killBtn.m_93666_(c(killConfirm?"Confirm kill":b!=null && !b.local()?"Remove record":"Kill bot"));
         } else {
-            summon.f_93623_=snapshot!=null && snapshot.bots().size()<snapshot.limit();
             followBtn.f_93623_=stayBtn.f_93623_=recoverBtn.f_93623_=dismissBtn.f_93623_=local;
             recallBtn.f_93623_=recallAvailable;detailBtn.f_93623_=b!=null;
             var sourceRow=warehouse(source);var targetRow=warehouse(target);
@@ -534,14 +562,27 @@ public final class LogisticsScreen extends Screen {
     @Override public void m_86600_() {
         super.m_86600_();
         if(++ticks%40==0){MenuNetwork.request();if(gatherView)saveGather();}
+        if(!pendingBot.isEmpty()&&ticks-pendingSince>200){
+            pendingBot="";message="No summon response";update();
+        }
         if(!compact) {
-            if(warehouseTab && groupView) {gn.m_94120_();gm.m_94120_();}
+            if(newBotView){botName.m_94120_();}
+            else if(warehouseTab && groupView) {gn.m_94120_();gm.m_94120_();}
             else if(warehouseTab) { name.m_94120_(); px.m_94120_(); py.m_94120_(); pz.m_94120_(); rules.m_94120_(); }
             else if(gatherView) {wx.m_94120_();wy.m_94120_();wz.m_94120_();wr.m_94120_();wf.m_94120_();wc.m_94120_();}
-            else if(!detailView && !queueView) { botName.m_94120_(); item.m_94120_(); count.m_94120_(); }
+            else if(!detailView && !queueView) { item.m_94120_(); count.m_94120_(); }
         }
         if(MenuNetwork.latest!=snapshot) {
             snapshot=MenuNetwork.latest;
+            if(!pendingBot.isEmpty()&&snapshot!=null){
+                if(nameExists(pendingBot)){
+                    selectedBot=pendingBot;
+                    if(draftBot.equalsIgnoreCase(pendingBot)){
+                        draftBot="";if(newBotView&&!compact)botName.m_94144_("");
+                    }
+                    pendingBot="";
+                }else if(!snapshot.message().isBlank())pendingBot="";
+            }
             if(!MenuNetwork.latestMessage.isBlank())message=MenuNetwork.latestMessage;
             else if(message.equals("Waiting for server..."))message="Connected to server";
             update();
@@ -553,7 +594,7 @@ public final class LogisticsScreen extends Screen {
             if(warehouseTab && groupView && gm.m_93696_()){addGroupMember();return true;}
             if(warehouseTab && !groupView && rules.m_93696_()){pickItem(true,false);return true;}
             if(gatherView && wf.m_93696_()){pickItem(false,true);return true;}
-            if(!warehouseTab && !detailView && !gatherView && !queueView && item.m_93696_()){pickItem(false,false);return true;}
+            if(!newBotView && !warehouseTab && !detailView && !gatherView && !queueView && item.m_93696_()){pickItem(false,false);return true;}
         }
         if(MenuKeys.OPEN.m_90832_(key,scan)) { m_7379_(); return true; }
         return super.m_7933_(key,scan,modifiers);
@@ -599,6 +640,16 @@ public final class LogisticsScreen extends Screen {
             label(g,"Increase screen size or reduce GUI scale.",x+8,y+25,TEXT,w-16);
             super.m_88315_(g,mouseX,mouseY,partial);return;
         }
+        if(newBotView){
+            g.m_280509_(x+5,y+46,x+w-5,y+h-18,PANEL);
+            int formWidth=Math.min(300,w-36),fx=x+(w-formWidth)/2;
+            label(g,"New bot",fx,y+63,ACCENT,formWidth);
+            label(g,"Spawn near you",fx,y+78,MUTED,formWidth);
+            label(g,"New bot name",fx,y+99,TEXT,formWidth);
+            String hint=snapshot!=null&&snapshot.bots().size()>=snapshot.limit()?"Bot limit reached":
+                nameExists(draftBot)?"Name already exists":"Name: 1-32 letters, numbers, _ or -";
+            label(g,hint,fx,y+135,MUTED,formWidth);
+        }else{
         g.m_280509_(x+5,y+46,x+left+3,y+h-18,PANEL);
         g.m_280509_(x+left+7,y+46,x+w-5,y+h-18,PANEL);
         if(warehouseTab && groupView) {
@@ -611,7 +662,7 @@ public final class LogisticsScreen extends Screen {
         } else {
             var b=bot();
             label(g,b==null?"Select a bot":b.name(),right,y+50,ACCENT,rw);
-            if(!gatherView)label(g,b==null?"Summon or choose from the list":b.status(),right,y+63,MUTED,rw);
+            if(!gatherView)label(g,b==null?"Choose from the list":b.status(),right,y+63,MUTED,rw);
             if(gatherView){
                 if(h>=285&&snapshot!=null)label(g,tr("default_storage",snapshot.defaultStorage().isBlank()?"-":snapshot.defaultStorage()),right,y+243,MUTED,rw);
                 label(g,b==null?"Select a bot":"Tool: "+(b.tool().isBlank()?"-":b.tool())+" | "+b.status(),right,y+63,MUTED,rw);
@@ -627,6 +678,7 @@ public final class LogisticsScreen extends Screen {
                     label(g,(queuePage*4+i+1)+". "+b.tasks().get(queuePage*4+i),right,y+92+i*12,TEXT,rw);
             }
             else if(detailView) {drawDetails(g,b,mouseX,mouseY);if(b!=null)label(g,"Tool: "+(b.tool().isBlank()?"-":b.tool()),right,y+192,MUTED,rw);}
+        }
         }
         String summary=snapshot==null?"Connecting":warehouseTab?(groupView?c(storageGroupView?"Storage groups":"Item groups").getString()+" "+groupRows().size():tr("warehouses",snapshot.totalWarehouses())):tr("bots",snapshot.bots().size(),snapshot.limit());
         label(g,summary,x+w-148,y+9,TEXT,140);

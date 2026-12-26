@@ -93,7 +93,7 @@ def main():
     for test in ("dev.twrbot.PolicyTest", "dev.twrbot.RuntimeShapeTest", "dev.twrbot.DatabaseTest", "dev.twrbot.SortPlannerTest", "dev.twrbot.MenuNetworkTest", "dev.twrbot.SpawnPositionTest", "dev.twrbot.TaskQueueTest", "dev.twrbot.ItemGroupsTest", "dev.twrbot.GatherTest"):
         run_args.write_text("\n".join(["-cp", quote(str(tests) + os.pathsep + test_cp), test]), encoding="utf-8")
         subprocess.run([jdk("java"), "@" + str(run_args)], check=True)
-    jar = dist / "twrbot-0.9.0.jar"
+    jar = dist / "twrbot-0.9.1.jar"
     with zipfile.ZipFile(jar, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\n\r\n")
         z.write(ROOT / "LICENSE", "META-INF/LICENSE")

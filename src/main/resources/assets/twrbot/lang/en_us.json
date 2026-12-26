@@ -115,5 +115,12 @@
   "screen.twrbot.clear_default": "Clear default",
   "screen.twrbot.storage_delete": "Delete this storage group? Click Remove again",
   "screen.twrbot.storage_scope": "Current world and dimension",
-  "screen.twrbot.default_storage": "Default storage: %s"
+  "screen.twrbot.default_storage": "Default storage: %s",
+  "screen.twrbot.new_bot": "New bot",
+  "screen.twrbot.new_bot_active": "[ New bot ]",
+  "screen.twrbot.choose_bot": "Choose from the list",
+  "screen.twrbot.spawn_near": "Spawn near you",
+  "screen.twrbot.bot_limit": "Bot limit reached",
+  "screen.twrbot.duplicate_name": "Name already exists",
+  "screen.twrbot.no_summon_response": "No summon response; refresh and retry"
 }

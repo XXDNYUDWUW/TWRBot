@@ -6,7 +6,7 @@ TWR Bot provides independent server-side Minecraft worker entities for warehouse
 logistics and basic resource gathering. It requires no LLM, API key, external
 automation service, or separate Minecraft client for each worker.
 
-Current version: **0.9.0** (experimental).
+Current version: **0.9.1** (experimental).
 
 ## Compatibility
 
@@ -43,12 +43,12 @@ mod's own source and tests, not Minecraft, the modpack, or third-party binaries.
 ## Getting started
 
 Build the mod using the instructions below and install only the resulting
-`twrbot-0.9.0.jar` in the compatible instance's `mods/` folder. Remove earlier
+`twrbot-0.9.1.jar` in the compatible instance's `mods/` folder. Remove earlier
 TWR Bot versions. For multiplayer, install the same build on the server and
 clients. Back up existing worlds before testing experimental releases.
 
 Open the logistics console with **Right Shift** (configurable in Controls).
-Summon a worker, select it, and configure warehouses or tasks. Follow and stay
+Create a worker in the **New bot** tab, then select it in **Bots** to manage tasks. Configure storage in the **Warehouses** tab. Follow and stay
 are available from the bot panel; gathering requires a suitable axe or pickaxe.
 
 In the warehouse tab, register storage containers and assign their item rules.

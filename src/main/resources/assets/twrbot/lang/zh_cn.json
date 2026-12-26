@@ -115,5 +115,12 @@
   "screen.twrbot.clear_default": "清除默认",
   "screen.twrbot.storage_delete": "删除此容器组？再次点击移除",
   "screen.twrbot.storage_scope": "当前存档与维度",
-  "screen.twrbot.default_storage": "默认存储：%s"
+  "screen.twrbot.default_storage": "默认存储：%s",
+  "screen.twrbot.new_bot": "新建机器人",
+  "screen.twrbot.new_bot_active": "[ 新建 ]",
+  "screen.twrbot.choose_bot": "从列表选择机器人",
+  "screen.twrbot.spawn_near": "在玩家附近召唤",
+  "screen.twrbot.bot_limit": "机器人数量已达上限",
+  "screen.twrbot.duplicate_name": "名称已存在",
+  "screen.twrbot.no_summon_response": "未收到召唤回复，请刷新后重试"
 }

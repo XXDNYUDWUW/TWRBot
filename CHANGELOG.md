@@ -1,3 +1,10 @@
+# TWR Bot 0.9.1
+
+- Split worker creation into its own console tab. The Bots tab now contains only management controls.
+- Creation shows name validation, duplicate-name and quota checks; server-confirmed bots are selected for management.
+
+---
+
 # TWR Bot 0.9.0
 
 - Named storage groups, saved per owner and dimension in the world warehouse database.
