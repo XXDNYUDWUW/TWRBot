@@ -65,7 +65,7 @@ public final class LogisticsBot extends PathfinderMob {
     private void clearMotion() { longRoute.reset();mode=Mode.IDLE; m_21573_().m_26573_(); }
     void stop() { clearMotion(); queue.pause(); }
     void gather(HarvestWork job) {
-        if(!empty())throw new IllegalArgumentException("Recover or deliver existing cargo first");
+        // Gathering may append to existing cargo; the work loop checks remaining capacity.
         clearMotion(); gather=job; mode=Mode.GATHER; ticks=0;
     }
     private void startQueued(ServerPlayer player) {

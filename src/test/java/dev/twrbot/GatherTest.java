@@ -29,6 +29,11 @@ public final class GatherTest {
         var migrated=CargoLayout.expand(oldCargo);
         check(oldCargo.m_128451_("Size")==9 && migrated.m_128451_("Size")==27);
         check(migrated.m_128437_("Items",10).equals(items));
+        check(CargoLayout.slotHasRoom(23,64,64));
+        check(!CargoLayout.slotHasRoom(64,64,64));
+        check(!CargoLayout.slotHasRoom(1,1,64));
+        check(!CargoLayout.slotHasRoom(16,64,16));
+        check(CargoLayout.slotHasRoom(15,16,64));
         check(BotChunkTicket.RADIUS==3 && BotChunkTicket.TIMEOUT>=40);
         Path root=Files.createTempDirectory(Path.of("build").toAbsolutePath(),"twrbot-gather-test-");
         Path a=root.resolve("a.properties"),b=root.resolve("b.properties");

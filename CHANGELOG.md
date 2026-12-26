@@ -465,3 +465,8 @@ Automated compilation against the installed runtime passed, including all nine
 test programs (512-radius bounds, 27-slot network snapshot and legacy cargo
 NBT migration). TreeChop events, large-tree drops and unattended chunks still
 require in-game integration testing.
+
+## 0.8.1 — Gathering with existing cargo
+
+- Gathering no longer requires an empty inventory. Free slots or partially filled stacks allow continued work. Normal Forge insertion merges compatible drops; if any drops cannot fit, the excess stays on the ground and gathering stops. Hauling and sorting retain their existing empty-cargo checks.
+- Added tests for partial stack capacity and task-specific cargo guards.

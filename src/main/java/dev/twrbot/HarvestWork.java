@@ -74,8 +74,11 @@ final class HarvestWork {
         return bot.tool.m_41735_(wood?TreeChopBridge.original(level,p,s):s);
     }
     private boolean cargoSpace(LogisticsBot bot) {
-        for(int i=0;i<bot.cargo.getSlots();i++)if(bot.cargo.getStackInSlot(i).m_41619_())return true;
-        return false; // conservative: do not break another block without a free slot
+        for(int i=0;i<bot.cargo.getSlots();i++){
+            var stack=bot.cargo.getStackInSlot(i);
+            if(stack.m_41619_() || CargoLayout.slotHasRoom(stack.m_41613_(),stack.m_41741_(),bot.cargo.getSlotLimit(i)))return true;
+        }
+        return false; // no free slots or partially filled stacks
     }
     private void resetTarget(LogisticsBot bot) {
         longRoute.reset();target=null;tree=null;treeAttempts=0;stand=null;triedStands.clear();previous=null;progress=approach=0;bot.m_21573_().m_26573_();
@@ -185,13 +188,17 @@ final class HarvestWork {
         boolean completed=!wood && broken && level.m_8055_(target)!=state;
         if(wood)completed=tree.allLoaded(level)&&tree.remaining(level)==0;
         if(completed)done++;
+        boolean overflow=false;
         for(var drop:level.m_45976_(ItemEntity.class,area)) {
             if(existing.contains(drop.m_20148_()) || drop.m_213877_())continue;
             ItemStack stack=drop.m_32055_();
             ItemStack remainder=ItemHandlerHelper.insertItem(bot.cargo,stack.m_41777_(),false);
             if(remainder.m_41619_())drop.m_146870_();
-            else drop.m_32045_(remainder);
+            else {drop.m_32045_(remainder);overflow=true;}
         }
+        // Drops are only known after the real Forge break. If they cannot all
+        // fit, preserve the remainder in the world and stop rather than keep breaking.
+        if(overflow){bot.finish(player,"Gather stopped: cargo cannot fit all drops; remainder left on ground; "+done+(wood?" trees":" blocks"));return;}
         if(wood && !completed){
             int afterChops=tree.chops(level),afterLogs=tree.remaining(level);
             if(++treeAttempts>128 || (afterChops<=beforeChops&&afterLogs>=beforeLogs&&level.m_8055_(target)==state)){

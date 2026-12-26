@@ -46,6 +46,11 @@ public final class SpawnPositionTest {
         for(String view:List.of("buildGroups","buildWarehouse","buildBots","buildGather","buildQueue","buildDetails"))
             check(views.contains(view+"()V"));
         check(calls("dev/twrbot/BotDatabase$Warehouse.class","specificity",null).stream().anyMatch(v->v.startsWith("members(")));
+        String bot="dev/twrbot/LogisticsBot.class";
+        check(!calls(bot,"gather",null).contains("empty()Z"));
+        check(calls(bot,"sort",null).contains("empty()Z"));
+        check(calls(bot,"haul",null).contains("empty()Z"));
+        System.out.println("Gather permits existing cargo; haul/sort remain guarded.");
         System.out.println("6 menu view wiring checks and live item-group rule resolution check passed.");
     }
 }
