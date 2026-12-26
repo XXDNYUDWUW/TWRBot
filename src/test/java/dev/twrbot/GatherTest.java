@@ -8,6 +8,10 @@ public final class GatherTest {
     private static void check(boolean ok){if(!ok)throw new AssertionError("Gather regression");}
     public static void main(String[] args)throws Exception {
         var center=new BlockPos(123,71,-89);
+        var service=new GatherService(center);
+        check(service.phase()==GatherService.Phase.UNLOAD);service.block();check(service.phase()==GatherService.Phase.BLOCKED);
+        service.block();service.resume();check(service.phase()==GatherService.Phase.UNLOAD);
+        service.returning();service.block();service.resume();check(service.phase()==GatherService.Phase.RETURN);check(service.origin.equals(center));
         for(int r:new int[]{1,8,16,32}){
             var scan=new GatherScan(center,r);
             Set<BlockPos> seen=new HashSet<>();

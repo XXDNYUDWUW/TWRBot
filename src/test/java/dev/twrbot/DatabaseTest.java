@@ -24,7 +24,19 @@ public final class DatabaseTest {
         } catch(IllegalArgumentException expected) {}
         db.put(new BotDatabase.Warehouse(other,"fuel","minecraft:overworld",pos,List.of("*")));
         db.put(new BotDatabase.Warehouse(player,"inbox","minecraft:overworld",new BlockPos(11,64,-12),List.of("*"),true));
+        String dim="minecraft:overworld";
+        db.put(new BotDatabase.Warehouse(player,"extra",dim,new BlockPos(15,64,16),List.of("*")));
+        db.setStorageGroup(player,dim,"overflow",List.of("fuel","extra","fuel"));
+        db.setDefault(player,dim,"@overflow");
+        check(db.targets(player,dim,"@overflow").size()==2);
+        check(db.targets(other,dim,"@overflow").isEmpty());
+        check(db.targets(player,"minecraft:the_nether","@overflow").isEmpty());
+        try{db.setStorageGroup(player,dim,"bad",List.of("inbox"));throw new AssertionError("Input accepted");}catch(IllegalArgumentException expected){}
         var restored=BotDatabase.load(db.m_7176_(new CompoundTag()));
+        check(restored.defaultTarget(player,dim).equals("@overflow"));
+        check(restored.defaultTarget(other,dim).isEmpty());
+        check(restored.storageGroup(player,dim,"overflow").members().equals(List.of("fuel","extra")));
+        check(restored.targets(player,dim,"@overflow").size()==2);
         check(restored.warehouse(player,"inbox").input());
         check(!restored.warehouse(player,"fuel").input());
         // Older saved data lacks the Input boolean; it must default to storage.
@@ -44,6 +56,9 @@ public final class DatabaseTest {
         check(restored.bot(id).pos().equals(new BlockPos(-12,64,34)));
         check(restored.bot(id).dimension().equals("minecraft:overworld"));
         check(restored.remove(player,"fuel")); check(restored.warehouse(player,"fuel")==null);
+        check(restored.targets(player,dim,"@overflow").size()==1);
+        check(restored.removeStorageGroup(player,dim,"overflow"));check(restored.defaultTarget(player,dim).isEmpty());
+        check(BotDatabase.load(oldTag).storageGroups(other,dim).isEmpty());
         restored.release(id); check(restored.bots(player).isEmpty());
         var legacy=UUID.randomUUID();
         restored.register(legacy,player,"jester");

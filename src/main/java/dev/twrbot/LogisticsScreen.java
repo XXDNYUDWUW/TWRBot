@@ -14,9 +14,9 @@ public final class LogisticsScreen extends Screen {
     private static final int BG=0xF018222A, PANEL=0xFF202D37, LINE=0xFF395361, TEXT=0xFFE1F0F0, MUTED=0xFF9DB2B9, ACCENT=0xFF69D8CD;
     private final BlockPos looked;
     private final String held;
-    private boolean groupView=false,groupDeleteConfirm=false;
+    private boolean groupView=false,storageGroupView=false,groupDeleteConfirm=false;
     private String groupName="",groupMembers="",selectedGroup="";
-    private EditBox gn,gm;private Button groupSave,groupRemove;
+    private EditBox gn,gm;private Button groupSave,groupRemove,defaultBtn,clearDefaultBtn;
     private boolean gatherView=false,queueView=false,queueMode=false,wood=false,killConfirm=false;
     private boolean warehouseTab=false, detailView=false, input=false, requested=false, compact=false;
     private int x,y,w,h,left,right,rw,page,ticks,rows;
@@ -135,6 +135,15 @@ public final class LogisticsScreen extends Screen {
             case "Block ID / #tag" -> "screen.twrbot.work_16";
             case "Click again to destroy bot and drop inventory" -> "screen.twrbot.work_17";
             case "Look at a block before opening menu" -> "screen.twrbot.work_18";
+            case "Storage groups" -> "screen.twrbot.storage_groups";
+            case "Storage group" -> "screen.twrbot.storage_group";
+            case "Storage warehouse names" -> "screen.twrbot.storage_members";
+            case "Add container" -> "screen.twrbot.add_container";
+            case "Remove container" -> "screen.twrbot.remove_container";
+            case "Set default" -> "screen.twrbot.set_default";
+            case "Clear default" -> "screen.twrbot.clear_default";
+            case "Delete this storage group? Click Remove again" -> "screen.twrbot.storage_delete";
+            case "Current world and dimension" -> "screen.twrbot.storage_scope";
             case "Item groups" -> "screen.twrbot.group_0";
             case "Item group" -> "screen.twrbot.group_1";
             case "Global item groups" -> "screen.twrbot.group_2";
@@ -182,7 +191,7 @@ public final class LogisticsScreen extends Screen {
         button(warehouseTab?"Bots":"[ Bots ]",x+8,y+23,80,()->changeTab(false));
         button(warehouseTab?"[ Warehouses ]":"Warehouses",x+92,y+23,100,()->changeTab(true));
         button("Refresh",x+w-76,y+23,68,MenuNetwork::request);
-        rows=Math.max(1,(h-(warehouseTab?114:160))/23);
+        rows=Math.max(1,(h-(warehouseTab?137:160))/23);
         for(int i=0;i<rows;i++) {
             final int row=i;
             rowButtons.add(button("",x+8,y+49+i*23,left-9,()->selectRow(row)));
@@ -191,7 +200,8 @@ public final class LogisticsScreen extends Screen {
         prev=button("<",x+8,y+h-41,pw,()->{if(page>0)page--;update();});
         next=button(">",x+12+pw,y+h-41,pw,()->{page++;update();});
         if(warehouseTab) {
-            button(groupView?"Warehouses":"Item groups",x+8,y+h-64,left-9,()->{groupView=!groupView;page=0;rebuild();});
+            button(groupView&&!storageGroupView?"Warehouses":"Item groups",x+8,y+h-87,left-9,()->{boolean next=!(groupView&&!storageGroupView);groupView=next;storageGroupView=false;page=0;newGroup();});
+            button(groupView&&storageGroupView?"Warehouses":"Storage groups",x+8,y+h-64,left-9,()->{boolean next=!(groupView&&storageGroupView);groupView=storageGroupView=next;page=0;newGroup();});
             if(groupView)buildGroups();else buildWarehouse();
         } else {
             gatherBtn=button("Gather",x+8,y+h-110,left-9,()->{gatherView=true;detailView=queueView=false;rebuild();});
@@ -201,7 +211,7 @@ public final class LogisticsScreen extends Screen {
         }
         update();
     }
-    private void changeTab(boolean ware) { if(ware!=warehouseTab){ warehouseTab=ware;groupView=detailView=gatherView=queueView=false;page=0;rebuild(); } }
+    private void changeTab(boolean ware) { if(ware!=warehouseTab){ warehouseTab=ware;groupView=storageGroupView=detailView=gatherView=queueView=false;page=0;rebuild(); } }
     private void buildBots() {
         int half=(rw-4)/2;
         botName=field("New bot name",draftBot,right,y+76,rw-65,32,v->draftBot=v);
@@ -322,27 +332,35 @@ public final class LogisticsScreen extends Screen {
             if(block){setWorkFilter(id);saveGather();}else if(rule)draftRules=prefix+id;else draftItem=id;
         }));
     }
+    private List<RegistryPickerScreen.Choice> storageChoices(boolean includeInputs,boolean includeGroups){
+        if(snapshot==null)return List.of();
+        var choices=new ArrayList<RegistryPickerScreen.Choice>();
+        var icon=new net.minecraft.world.item.ItemStack(net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(new net.minecraft.resources.ResourceLocation("minecraft","chest")));
+        for(var v:snapshot.warehouses())if(v.dimension().equals(snapshot.dimension())&&(includeInputs||!v.input()))
+            choices.add(new RegistryPickerScreen.Choice(v.name(),(v.input()?"INPUT ":"STORAGE ")+v.pos().m_123341_()+", "+v.pos().m_123342_()+", "+v.pos().m_123343_(),icon));
+        if(includeGroups)for(var g:snapshot.storageGroups())choices.add(new RegistryPickerScreen.Choice("@"+g.name(),c("Storage group").getString()+" ("+g.members().size()+")",icon));
+        return choices;
+    }
     private void pickWarehouse(boolean from) {
         if(snapshot==null)return;
-        var options=snapshot.warehouses().stream().filter(v->v.dimension().equals(snapshot.dimension()))
-            .map(v->new RegistryPickerScreen.Choice(v.name(),(v.input()?"INPUT ":"STORAGE ")+v.pos().m_123341_()+", "+v.pos().m_123342_()+", "+v.pos().m_123343_(),new net.minecraft.world.item.ItemStack(net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(new net.minecraft.resources.ResourceLocation("minecraft","chest")))))
-            .toList();
+        var options=storageChoices(from,!from);
         if(options.isEmpty()){message="Register a warehouse in this dimension first";return;}
         f_96541_.m_91152_(new RegistryPickerScreen(this,"Warehouse selector","",options,id->{if(from)source=id;else target=id;}));
     }
+    private List<MenuNetwork.GroupRow> groupRows(){return snapshot==null?List.of():storageGroupView?snapshot.storageGroups():snapshot.groups();}
     private MenuNetwork.GroupRow group(String name) {
-        return snapshot==null?null:snapshot.groups().stream().filter(g->g.name().equals(name)).findFirst().orElse(null);
+        return groupRows().stream().filter(g->g.name().equals(name)).findFirst().orElse(null);
     }
     private void newGroup() {
         selectedGroup="";groupName="";groupMembers="";groupDeleteConfirm=false;rebuild();
     }
     private void addGroupMember() {
-        var options=RegistryPickerScreen.catalog(false,true).stream().filter(v->!v.id().equals("*")).toList();
+        var options=storageGroupView?storageChoices(false,false):RegistryPickerScreen.catalog(false,true).stream().filter(v->!v.id().equals("*")).toList();
         f_96541_.m_91152_(new RegistryPickerScreen(this,"Item selector","",options,id->{
             var list=new LinkedHashSet<>(Arrays.asList(groupMembers.split(",")));
             list.remove("");list.add(id);
             String joined=String.join(",",list);
-            if(joined.length()<=1800)groupMembers=joined;else message="Group member limit reached";
+            if(joined.length()<=(storageGroupView?2200:1800))groupMembers=joined;else message="Group member limit reached";
         }));
     }
     private void removeGroupMember() {
@@ -356,22 +374,23 @@ public final class LogisticsScreen extends Screen {
         int half=(rw-4)/2;
         gn=field("Group name",groupName,right,y+76,rw-49,32,v->groupName=v);
         button("New",right+rw-45,y+76,45,this::newGroup);
-        gm=field("Item IDs / #tags",groupMembers,right,y+111,rw,1800,v->groupMembers=v);
-        button("Add item",right,y+134,half,this::addGroupMember);
-        button("Remove item",right+half+4,y+134,half,this::removeGroupMember);
-        button("Held item",right,y+157,half,()->{
+        gm=field(storageGroupView?"Storage warehouse names":"Item IDs / #tags",groupMembers,right,y+111,rw,storageGroupView?2200:1800,v->groupMembers=v);
+        button(storageGroupView?"Add container":"Add item",right,y+134,half,this::addGroupMember);
+        button(storageGroupView?"Remove container":"Remove item",right+half+4,y+134,half,this::removeGroupMember);
+        if(storageGroupView)defaultBtn=button("Set default",right,y+157,half,()->{if(group(selectedGroup)!=null)perform("warehouse","default @"+selectedGroup);});
+        else button("Held item",right,y+157,half,()->{
             if(held.isBlank()){message="Hold an item before opening the menu";return;}
             var set=new LinkedHashSet<>(Arrays.asList(groupMembers.split(",")));set.remove("");set.add(held);gm.m_94144_(String.join(",",set));
         });
         button("Clear members",right+half+4,y+157,half,()->gm.m_94144_(""));
         groupSave=button("Save",right,y+190,half,()->{
             if(!validName(groupName)||groupMembers.isBlank())return;
-            perform("group","set "+groupName+" "+groupMembers);selectedGroup=groupName.toLowerCase(Locale.ROOT);
+            if(storageGroupView)perform("warehouse","group-set "+groupName+" "+groupMembers);else perform("group","set "+groupName+" "+groupMembers);selectedGroup=groupName.toLowerCase(Locale.ROOT);
         });
         groupRemove=button("Remove",right+half+4,y+190,half,()->{
             if(group(selectedGroup)!=null){
-                if(!groupDeleteConfirm){groupDeleteConfirm=true;message="Delete from all worlds? Click Remove again";update();return;}
-                perform("group","remove "+selectedGroup);newGroup();
+                if(!groupDeleteConfirm){groupDeleteConfirm=true;message=storageGroupView?"Delete this storage group? Click Remove again":"Delete from all worlds? Click Remove again";update();return;}
+                if(storageGroupView)perform("warehouse","group-remove "+selectedGroup);else perform("group","remove "+selectedGroup);newGroup();
             }
         });
     }
@@ -407,6 +426,8 @@ public final class LogisticsScreen extends Screen {
         removeBtn=button("Remove",right+half+4,y+190,half,()->{
             if(!selectedWarehouse.isBlank()) { perform("warehouse","remove "+selectedWarehouse); newWarehouse(); }
         });
+        defaultBtn=button("Set default",right,y+213,half,()->{if(warehouse(selectedWarehouse)!=null)perform("warehouse","default "+selectedWarehouse);});
+        clearDefaultBtn=button("Clear default",right+half+4,y+213,half,()->perform("warehouse","clear-default"));
     }
     private void newWarehouse() {
         selectedWarehouse=""; draftName=""; draftRules="*"; input=false;
@@ -424,8 +445,8 @@ public final class LogisticsScreen extends Screen {
     private void selectRow(int index) {
         if(snapshot==null)return;
         int i=page*rows+index;
-        if(warehouseTab && groupView && i<snapshot.groups().size()) {
-            var g=snapshot.groups().get(i);selectedGroup=g.name();groupName=g.name();groupMembers=String.join(",",g.members());groupDeleteConfirm=false;rebuild();
+        if(warehouseTab && groupView && i<groupRows().size()) {
+            var g=groupRows().get(i);selectedGroup=g.name();groupName=g.name();groupMembers=String.join(",",g.members());groupDeleteConfirm=false;rebuild();
         } else if(warehouseTab && !groupView && i<snapshot.warehouses().size()) {
             var r=snapshot.warehouses().get(i);selectedWarehouse=r.name();draftName=r.name();input=r.input();
             draftRules=r.rules();setDraftPosition(r.pos());rebuild();
@@ -454,16 +475,17 @@ public final class LogisticsScreen extends Screen {
     private void update() {
         if(compact)return;
         if(!warehouseTab && snapshot!=null && bot()==null && !snapshot.bots().isEmpty()) selectedBot=snapshot.bots().get(0).name();
-        int size=snapshot==null?0:(warehouseTab?(groupView?snapshot.groups().size():snapshot.warehouses().size()):snapshot.bots().size());
+        int size=snapshot==null?0:(warehouseTab?(groupView?groupRows().size():snapshot.warehouses().size()):snapshot.bots().size());
         int maxPage=Math.max(0,(size-1)/rows); page=Math.min(page,maxPage);
         for(int i=0;i<rowButtons.size();i++) {
             Button button=rowButtons.get(i);int index=page*rows+i;
             button.f_93624_=index<size;button.f_93623_=index<size;
             if(index<size) {
-                String n=warehouseTab?(groupView?snapshot.groups().get(index).name():snapshot.warehouses().get(index).name()):snapshot.bots().get(index).name();
+                String n=warehouseTab?(groupView?groupRows().get(index).name():snapshot.warehouses().get(index).name()):snapshot.bots().get(index).name();
                 String prefix=n.equals(warehouseTab?(groupView?selectedGroup:selectedWarehouse):selectedBot)?"> ":"";
                 if(warehouseTab && !groupView && snapshot.warehouses().get(index).input())prefix+="I ";
                 if(warehouseTab && groupView)prefix+="@";
+                if(warehouseTab&&snapshot.defaultStorage().equals(groupView?"@"+n:n)&&(!groupView||storageGroupView))prefix+="* ";
                 button.m_93666_(c(f_96547_.m_92834_(prefix+n,left-18)));
             }
         }
@@ -472,9 +494,12 @@ public final class LogisticsScreen extends Screen {
             if(groupView) {
                 groupSave.f_93623_=snapshot!=null;groupRemove.f_93623_=group(selectedGroup)!=null;
                 groupRemove.m_93666_(c(groupDeleteConfirm?"Confirm remove":"Remove"));
+                if(storageGroupView)defaultBtn.f_93623_=group(selectedGroup)!=null;
             } else {
                 role.m_93666_(c(input?"Input":"Storage"));rules.f_93623_=!input;rules.m_94190_(!input);
                 saveBtn.f_93623_=snapshot!=null;removeBtn.f_93623_=warehouse(selectedWarehouse)!=null;
+                var selected=warehouse(selectedWarehouse);defaultBtn.f_93623_=snapshot!=null&&selected!=null&&!selected.input()&&selected.dimension().equals(snapshot.dimension());
+                clearDefaultBtn.f_93623_=snapshot!=null&&!snapshot.defaultStorage().isBlank();
             }
             return;
         }
@@ -498,7 +523,7 @@ public final class LogisticsScreen extends Screen {
             recallBtn.f_93623_=recallAvailable;detailBtn.f_93623_=b!=null;
             var sourceRow=warehouse(source);var targetRow=warehouse(target);
             boolean sourceOk=sourceRow!=null && sourceRow.dimension().equals(snapshot.dimension());
-            boolean targetOk=targetRow!=null && targetRow.dimension().equals(snapshot.dimension());
+            boolean targetOk=snapshot!=null&&(target.startsWith("@")?snapshot.storageGroups().stream().anyMatch(g->("@"+g.name()).equals(target)):targetRow!=null&&!targetRow.input()&&targetRow.dimension().equals(snapshot.dimension()));
             srcBtn.m_93666_(c(f_96547_.m_92834_(tr("from",sourceOk?source:c("Select").getString()),rw-70)));
             dstBtn.m_93666_(c(f_96547_.m_92834_(tr("to",targetOk?target:c("Select").getString()),rw-70)));
             sortBtn.f_93623_=local && sourceOk && sourceRow.input();
@@ -577,17 +602,18 @@ public final class LogisticsScreen extends Screen {
         g.m_280509_(x+5,y+46,x+left+3,y+h-18,PANEL);
         g.m_280509_(x+left+7,y+46,x+w-5,y+h-18,PANEL);
         if(warehouseTab && groupView) {
-            label(g,"Global item groups",right,y+50,ACCENT,rw);
-            label(g,"Shared across worlds",right,y+63,MUTED,rw);
+            label(g,storageGroupView?"Storage groups":"Global item groups",right,y+50,ACCENT,rw);
+            label(g,storageGroupView?"Current world and dimension":"Shared across worlds",right,y+63,MUTED,rw);
             label(g,c("Members").getString()+": "+Arrays.stream(groupMembers.split(",")).filter(v->!v.isBlank()).count(),right,y+99,MUTED,rw);
         } else if(warehouseTab) {
-            label(g,"Warehouse editor",right,y+50,ACCENT,rw);
+            label(g, snapshot==null?"Warehouse editor":tr("default_storage",snapshot.defaultStorage().isBlank()?"-":snapshot.defaultStorage()),right,y+50,ACCENT,rw);
             label(g,input?"Input: source only":"Allow: IDs, #tags, or *",right,y+133,MUTED,rw);
         } else {
             var b=bot();
             label(g,b==null?"Select a bot":b.name(),right,y+50,ACCENT,rw);
             if(!gatherView)label(g,b==null?"Summon or choose from the list":b.status(),right,y+63,MUTED,rw);
             if(gatherView){
+                if(h>=285&&snapshot!=null)label(g,tr("default_storage",snapshot.defaultStorage().isBlank()?"-":snapshot.defaultStorage()),right,y+243,MUTED,rw);
                 label(g,b==null?"Select a bot":"Tool: "+(b.tool().isBlank()?"-":b.tool())+" | "+b.status(),right,y+63,MUTED,rw);
                 int third=(rw-8)/3,half=(rw-4)/2;
                 label(g,autoSearch?"Search around bot at task start":"Center coordinates",right,y+98,ACCENT,rw);
@@ -602,7 +628,7 @@ public final class LogisticsScreen extends Screen {
             }
             else if(detailView) {drawDetails(g,b,mouseX,mouseY);if(b!=null)label(g,"Tool: "+(b.tool().isBlank()?"-":b.tool()),right,y+192,MUTED,rw);}
         }
-        String summary=snapshot==null?"Connecting":warehouseTab?(groupView?c("Item groups").getString()+" "+snapshot.groups().size():tr("warehouses",snapshot.totalWarehouses())):tr("bots",snapshot.bots().size(),snapshot.limit());
+        String summary=snapshot==null?"Connecting":warehouseTab?(groupView?c(storageGroupView?"Storage groups":"Item groups").getString()+" "+groupRows().size():tr("warehouses",snapshot.totalWarehouses())):tr("bots",snapshot.bots().size(),snapshot.limit());
         label(g,summary,x+w-148,y+9,TEXT,140);
         g.m_280509_(x+8,y+h-17,x+w-8,y+h-16,LINE);
         label(g,message,x+8,y+h-12,TEXT,w-16);

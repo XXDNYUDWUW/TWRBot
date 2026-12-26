@@ -55,15 +55,27 @@ public final class BotCommands {
             options=found;
         } else if(action.equals("group") && idx==0)options=List.of("set","remove","list");
         else if(action.equals("group") && idx==1){try{options=ItemGroups.global().list(owner).keySet();}catch(IllegalArgumentException ignored){}}
-        else if(action.equals("warehouse") && idx==0)options=List.of("set","input","remove","list");
-        else if(action.equals("warehouse") && idx==1)options=db.warehouses(owner).stream().map(BotDatabase.Warehouse::name).toList();
+        else if(action.equals("warehouse") && idx==0)options=List.of("set","input","remove","list","default","clear-default","group-set","group-remove","group-list");
+        else if(action.equals("warehouse") && idx==1) {
+            var dim=BotDatabase.dimension((ServerLevel)p.m_20193_());
+            if(words[0].equals("group-set")||words[0].equals("group-remove"))options=db.storageGroups(owner,dim).stream().map(BotDatabase.StorageGroup::name).toList();
+            else {var values=new ArrayList<>(db.warehouses(owner).stream().map(BotDatabase.Warehouse::name).toList());
+                if(words[0].equals("default"))db.storageGroups(owner,dim).forEach(g->values.add("@"+g.name()));
+                options=values;
+            }
+        }
         else if(idx==0 && !action.equals("summon"))options=db.bots(owner).values().stream().map(BotDatabase.Bot::name).toList();
         else if(action.equals("queue") && idx==1)options=List.of("add","resume","pause","clear","list");
         else if(action.equals("queue") && idx==2 && words[1].equals("add"))options=List.of("gather","haul","sort","deliver");
         else if(action.equals("gather") && idx==1)options=List.of("mine","wood");
         else if((action.equals("haul") && (idx==1 || idx==2)) || ((action.equals("sort")||action.equals("deliver")) && idx==1)
             || (action.equals("queue") && idx>=3 && (words[2].equals("haul") && idx<=4 || (words[2].equals("sort")||words[2].equals("deliver")) && idx==3)))
-            options=db.warehouses(owner).stream().map(BotDatabase.Warehouse::name).toList();
+            {
+                var values=new ArrayList<>(db.warehouses(owner).stream().map(BotDatabase.Warehouse::name).toList());
+                if(action.equals("deliver") || action.equals("haul")&&idx==2 || action.equals("queue")&&(words[2].equals("deliver")||words[2].equals("haul")&&idx==4))
+                    db.storageGroups(owner,BotDatabase.dimension((ServerLevel)p.m_20193_())).forEach(g->values.add("@"+g.name()));
+                options=values;
+            }
         String q=part.toLowerCase(Locale.ROOT);
         var target=out;
         options.stream().distinct().filter(v->v.toLowerCase(Locale.ROOT).startsWith(q)||v.toLowerCase(Locale.ROOT).contains(":"+q))
@@ -146,7 +158,21 @@ public final class BotCommands {
                     } else throw new IllegalArgumentException("group set|remove|list");
                 }
                 case "warehouse" -> {
-                    if(a[0].equals("list")) {
+                    String dimension=BotDatabase.dimension(level);
+                    if(a[0].equals("default")){
+                        if(a.length==1)feedback.accept("Default storage: "+(db.defaultTarget(owner,dimension).isBlank()?"not set":db.defaultTarget(owner,dimension)));
+                        else {need(a,2,"warehouse default NAME|@GROUP");db.setDefault(owner,dimension,a[1]);feedback.accept("Default storage: "+db.defaultTarget(owner,dimension));}
+                    } else if(a[0].equals("clear-default")){
+                        need(a,1,"warehouse clear-default");db.clearDefault(owner,dimension);feedback.accept("Default storage cleared");
+                    } else if(a[0].equals("group-set")){
+                        if(a.length<3)throw new IllegalArgumentException("warehouse group-set NAME WAREHOUSE,WAREHOUSE,...");
+                        db.setStorageGroup(owner,dimension,a[1],Arrays.asList(String.join("",Arrays.copyOfRange(a,2,a.length)).split(",",-1)));
+                        feedback.accept("Storage group saved: @"+a[1]);
+                    } else if(a[0].equals("group-remove")){
+                        need(a,2,"warehouse group-remove NAME");feedback.accept(db.removeStorageGroup(owner,dimension,a[1])?"Storage group removed":"Storage group not found");
+                    } else if(a[0].equals("group-list")){
+                        need(a,1,"warehouse group-list");db.storageGroups(owner,dimension).forEach(g->feedback.accept("@"+g.name()+" = "+String.join(",",g.members())));
+                    } else if(a[0].equals("list")) {
                         need(a,1,"warehouse list");
                         for(var w:db.warehouses(owner)) feedback.accept(w.name()+" ["+(w.input()?"INPUT":"STORAGE")+"] "+w.dimension()+" "+w.pos()+" -> "+String.join(",",w.rules()));
                     } else if(a[0].equals("remove")) {
@@ -197,7 +223,7 @@ public final class BotCommands {
                                     if(a.length<4)throw new IllegalArgumentException("queue BOT add TASK ARGS");
                                     bot.queue.add(new TaskQueue.Task(a[2],String.join(" ",Arrays.copyOfRange(a,3,a.length))));
                                 }
-                                case "resume" -> {need(a,2,"queue BOT resume");bot.queue.resume();}
+                                case "resume" -> {need(a,2,"queue BOT resume");bot.resumeQueue();}
                                 case "pause" -> {need(a,2,"queue BOT pause");bot.queue.pause();}
                                 case "clear" -> {need(a,2,"queue BOT clear");bot.queue.clear();}
                                 case "list" -> {need(a,2,"queue BOT list");feedback.accept(bot.queue.list().toString());}
@@ -206,21 +232,17 @@ public final class BotCommands {
                         }
                         case "recover" -> {
                             if(bot.m_20238_(p.m_20182_())>16) throw new IllegalArgumentException("Stand within four blocks of bot");
-                            bot.stop();
-                            for(int i=0;i<bot.cargo.getSlots();i++) {
-                                var stack=bot.cargo.extractItem(i,64,false);
-                                if(!stack.m_41619_()) bot.m_19983_(stack);
-                            }
+                            bot.recoverCargo();
                         }
                         case "haul" -> {
-                            var s=db.warehouse(owner,a[1]); var t=db.warehouse(owner,a[2]);
+                            var s=db.warehouse(owner,a[1]);String target=db.normalizeTarget(a[2]);
+                            var dests=db.targets(owner,BotDatabase.dimension(level),target);
                             var item=ResourceLocation.m_135820_(a[3]); int count=Integer.parseInt(a[4]);
-                            if(s==null || t==null || s.equals(t) || item==null || !ForgeRegistries.ITEMS.containsKey(item) || count<1 || count>LogisticsBot.CARGO_SLOTS*64)
+                            if(s==null || !s.dimension().equals(BotDatabase.dimension(level)) || dests.isEmpty() || item==null || !ForgeRegistries.ITEMS.containsKey(item) || count<1 || count>LogisticsBot.CARGO_SLOTS*64)
                                 throw new IllegalArgumentException("Invalid warehouses, item, or count (1-1728)");
-                            if(!t.accepts(new ItemStack(ForgeRegistries.ITEMS.getValue(item)))) throw new IllegalArgumentException("Target refuses this item");
-                            if(!s.dimension().equals(BotDatabase.dimension(level)) || !t.dimension().equals(BotDatabase.dimension(level)))
-                                throw new IllegalArgumentException("Warehouses must be in current dimension");
-                            bot.haul(s.name(),t.name(),item,count);
+                            var stack=new ItemStack(ForgeRegistries.ITEMS.getValue(item));
+                            if(dests.stream().noneMatch(w->!w.name().equals(s.name())&&w.accepts(stack)))throw new IllegalArgumentException("Destination has no storage accepting this item");
+                            bot.haul(s.name(),target,item,count);
                         }
                         case "sort" -> {
                             var s=db.warehouse(owner,a[1]);

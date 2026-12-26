@@ -50,7 +50,10 @@ public final class SpawnPositionTest {
         check(!calls(bot,"gather",null).contains("empty()Z"));
         check(calls(bot,"sort",null).contains("empty()Z"));
         check(calls(bot,"haul",null).contains("empty()Z"));
-        System.out.println("Gather permits existing cargo; haul/sort remain guarded.");
+        check(calls(bot,"blockGather",null).contains("pause()V"));
+        check(calls(bot,"resumeQueue",null).contains("resume()V"));
+        check(calls("dev/twrbot/HarvestWork.class","tick",null).stream().anyMatch(v->v.startsWith("startGatherUnload(")));
+        System.out.println("Gather permits existing cargo; haul/sort remain guarded; overflow invokes service, failures pause queue.");
         System.out.println("6 menu view wiring checks and live item-group rule resolution check passed.");
     }
 }

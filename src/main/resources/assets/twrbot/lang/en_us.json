@@ -105,5 +105,15 @@
   "screen.twrbot.gather_auto_hint": "Search around bot at task start",
   "screen.twrbot.gather_center": "Center coordinates",
   "screen.twrbot.gather_invalid": "Enter valid coordinates, radius, block ID/tag and count",
-  "screen.twrbot.tree_count": "Trees (1–128)"
+  "screen.twrbot.tree_count": "Trees (1–128)",
+  "screen.twrbot.storage_groups": "Storage groups",
+  "screen.twrbot.storage_group": "Storage group",
+  "screen.twrbot.storage_members": "Warehouse names (comma separated)",
+  "screen.twrbot.add_container": "Add container",
+  "screen.twrbot.remove_container": "Remove container",
+  "screen.twrbot.set_default": "Set default",
+  "screen.twrbot.clear_default": "Clear default",
+  "screen.twrbot.storage_delete": "Delete this storage group? Click Remove again",
+  "screen.twrbot.storage_scope": "Current world and dimension",
+  "screen.twrbot.default_storage": "Default storage: %s"
 }

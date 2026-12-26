@@ -105,5 +105,15 @@
   "screen.twrbot.gather_auto_hint": "以任务开始时机器人位置为中心",
   "screen.twrbot.gather_center": "中心坐标",
   "screen.twrbot.gather_invalid": "请输入有效坐标、半径、方块 ID/标签和数量",
-  "screen.twrbot.tree_count": "树木数量 (1–128)"
+  "screen.twrbot.tree_count": "树木数量 (1–128)",
+  "screen.twrbot.storage_groups": "容器组",
+  "screen.twrbot.storage_group": "容器组",
+  "screen.twrbot.storage_members": "仓库名称（逗号分隔）",
+  "screen.twrbot.add_container": "添加容器",
+  "screen.twrbot.remove_container": "移除容器",
+  "screen.twrbot.set_default": "设为默认",
+  "screen.twrbot.clear_default": "清除默认",
+  "screen.twrbot.storage_delete": "删除此容器组？再次点击移除",
+  "screen.twrbot.storage_scope": "当前存档与维度",
+  "screen.twrbot.default_storage": "默认存储：%s"
 }

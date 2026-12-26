@@ -1,3 +1,19 @@
+# TWR Bot 0.9.0
+
+- Named storage groups, saved per owner and dimension in the world warehouse database.
+- Direct delivery and haul destinations can select one registered storage container
+  or a group; filters and simulated capacity are checked before delivery.
+- Gathering automatically unloads to the configured default destination and
+  returns to the original job without consuming another FIFO entry.
+- If no destination can accept remaining cargo, the bot retains it, notifies the
+  owner, and pauses the queue. Resume retries the interrupted service trip.
+- The warehouse console supports group membership editing and default selection.
+- Overflow ground drops are recovered on return when still available; an active
+  service trip is not persisted across restarts.
+- Menu protocol 6; server and client must use the same mod release.
+
+---
+
 # TWR Bot 0.1.0
 
 冬季救援稳定版的独立客户端后勤 Bot。只控制当前 Minecraft 玩家；不需要 LLM、API key、外部服务器、Minescript、PlayerEngine 或另建 Minecraft 账号。

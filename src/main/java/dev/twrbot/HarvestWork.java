@@ -29,6 +29,7 @@ final class HarvestWork {
     private final TagKey<Block> filterTag, category;
     private final ResourceLocation id;
     private final Set<BlockPos> skipped=new HashSet<>();
+    private final Set<UUID> pendingDrops=new LinkedHashSet<>();
     private LoadedGatherScan scan;
     private TreeChopBridge.Tree tree;
     private int treeAttempts;
@@ -80,14 +81,28 @@ final class HarvestWork {
         }
         return false; // no free slots or partially filled stacks
     }
+    void suspendPath(LogisticsBot bot){
+        longRoute.reset();stand=null;triedStands.clear();approach=0;bot.m_21573_().m_26573_();
+    }
+    private boolean recoverOverflow(LogisticsBot bot,ServerLevel l){
+        var iter=pendingDrops.iterator();boolean overflow=false;
+        while(iter.hasNext()){
+            var entity=l.m_8791_(iter.next());
+            if(!(entity instanceof ItemEntity drop)||drop.m_213877_()||bot.m_20238_(drop.m_20182_())>128*128){iter.remove();continue;}
+            var rest=ItemHandlerHelper.insertItem(bot.cargo,drop.m_32055_().m_41777_(),false);
+            if(rest.m_41619_()){drop.m_146870_();iter.remove();}else{drop.m_32045_(rest);overflow=true;}
+        }
+        return !overflow;
+    }
     private void resetTarget(LogisticsBot bot) {
         longRoute.reset();target=null;tree=null;treeAttempts=0;stand=null;triedStands.clear();previous=null;progress=approach=0;bot.m_21573_().m_26573_();
     }
     void tick(LogisticsBot bot,ServerLevel level,ServerPlayer player) {
         if(!BotDatabase.dimension(level).equals(dimension)) {bot.fail(player,"Gather area is in another dimension");return;}
+        if(!pendingDrops.isEmpty()&&!recoverOverflow(bot,level)){bot.startGatherUnload(player);return;}
+        if(!cargoSpace(bot)){bot.startGatherUnload(player);return;}
         if(done>=limit) {bot.finish(player,"Gather complete: "+done+(wood?" trees":" blocks"));return;}
         if(!usable(bot.tool)) {resetTarget(bot);observedTool=ItemStack.f_41583_;needsBetterTool=false;return;}
-        if(!cargoSpace(bot)) {bot.finish(player,"Gather stopped: cargo full; "+done+(wood?" trees":" blocks"));return;}
         if(observedTool!=bot.tool) {
             observedTool=bot.tool;needsBetterTool=false;wrongTier=false;
             scan=new LoadedGatherScan(center,radius);candidates.clear();resetTarget(bot);
@@ -194,11 +209,14 @@ final class HarvestWork {
             ItemStack stack=drop.m_32055_();
             ItemStack remainder=ItemHandlerHelper.insertItem(bot.cargo,stack.m_41777_(),false);
             if(remainder.m_41619_())drop.m_146870_();
-            else {drop.m_32045_(remainder);overflow=true;}
+            else {drop.m_32045_(remainder);pendingDrops.add(drop.m_20148_());overflow=true;}
         }
-        // Drops are only known after the real Forge break. If they cannot all
-        // fit, preserve the remainder in the world and stop rather than keep breaking.
-        if(overflow){bot.finish(player,"Gather stopped: cargo cannot fit all drops; remainder left on ground; "+done+(wood?" trees":" blocks"));return;}
+        // Track only actual excess drops, then collect them after the return trip.
+        if(overflow || !cargoSpace(bot)){
+            if(completed){if(wood)skipped.addAll(tree.logs());resetTarget(bot);}
+            else {progress=0;previous=null;}
+            bot.startGatherUnload(player);return;
+        }
         if(wood && !completed){
             int afterChops=tree.chops(level),afterLogs=tree.remaining(level);
             if(++treeAttempts>128 || (afterChops<=beforeChops&&afterLogs>=beforeLogs&&level.m_8055_(target)==state)){

@@ -15,6 +15,7 @@ public final class MenuNetworkTest {
             List.of(new MenuNetwork.WarehouseRow("inbox","minecraft:overworld",new BlockPos(-18,65,20),"*",true),
                 new MenuNetwork.WarehouseRow("fuel","minecraft:the_nether",new BlockPos(8,64,-15),"minecraft:coal,#minecraft:logs",false)),
             List.of(new MenuNetwork.GroupRow("wood",List.of("minecraft:oak_log","#minecraft:logs"))),
+            List.of(new MenuNetwork.GroupRow("bulk",List.of("fuel"))),"@bulk",
             "Warehouse rules updated immediately");
         var bytes=new FriendlyByteBuf(Unpooled.buffer());
         try {

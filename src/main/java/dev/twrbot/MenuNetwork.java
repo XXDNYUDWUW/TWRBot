@@ -12,7 +12,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 
 /** GUI protocol: read-only owner snapshots + validated actions, never arbitrary commands. */
 final class MenuNetwork {
-    static final String PROTOCOL="5";
+    static final String PROTOCOL="6";
     private static final int MAX_WAREHOUSES=256;
     private static final Set<String> ACTIONS=Set.of("summon","recall","purge","follow","stay","dismiss","kill","haul","deliver","recover","sort","warehouse","gather","equip","unequip","queue","group");
     private static SimpleChannel CHANNEL;
@@ -27,7 +27,8 @@ final class MenuNetwork {
     }
     record WarehouseRow(String name,String dimension,BlockPos pos,String rules,boolean input) {}
     record GroupRow(String name,List<String> members) {}
-    record Snapshot(int limit,String dimension,int totalWarehouses,List<BotRow> bots,List<WarehouseRow> warehouses,List<GroupRow> groups,String message) {
+    record Snapshot(int limit,String dimension,int totalWarehouses,List<BotRow> bots,List<WarehouseRow> warehouses,List<GroupRow> groups,List<GroupRow> storageGroups,String defaultStorage,String message) {
+        Snapshot(int limit,String dimension,int totalWarehouses,List<BotRow> bots,List<WarehouseRow> warehouses,List<GroupRow> groups,String message){this(limit,dimension,totalWarehouses,bots,warehouses,groups,List.of(),"",message);}
         Snapshot(int limit,String dimension,int totalWarehouses,List<BotRow> bots,List<WarehouseRow> warehouses,String message) {
             this(limit,dimension,totalWarehouses,bots,warehouses,List.of(),message);
         }
@@ -38,8 +39,8 @@ final class MenuNetwork {
     static void register() {
         CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation(TwrBot.ID,"menu"),()->PROTOCOL,PROTOCOL::equals,PROTOCOL::equals);
         CHANNEL.registerMessage(0,Request.class,(m,b)->{},b->new Request(),MenuNetwork::onRequest,Optional.of(NetworkDirection.PLAY_TO_SERVER));
-        CHANNEL.registerMessage(1,Action.class,(m,b)->{b.m_130072_(m.name,32);b.m_130072_(m.args,2048);},
-            b->new Action(b.m_130136_(32),b.m_130136_(2048)),MenuNetwork::onAction,Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(1,Action.class,(m,b)->{b.m_130072_(m.name,32);b.m_130072_(m.args,4096);},
+            b->new Action(b.m_130136_(32),b.m_130136_(4096)),MenuNetwork::onAction,Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(2,Snapshot.class,MenuNetwork::encode,MenuNetwork::decode,MenuNetwork::onSnapshot,Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
     static void request() { CHANNEL.sendToServer(new Request()); }
@@ -102,13 +103,13 @@ final class MenuNetwork {
         List<GroupRow> groups=new ArrayList<>();
         try {ItemGroups.global().list(owner).forEach((n,m)->groups.add(new GroupRow(n,m)));}
         catch(IllegalArgumentException e){if(message.isBlank())message=e.getMessage();}
-        CHANNEL.send(PacketDistributor.PLAYER.with(()->p),new Snapshot(TwrBot.MAX_BOTS.get(),BotDatabase.dimension(level),all.size(),bots,warehouses,List.copyOf(groups),message));
+        CHANNEL.send(PacketDistributor.PLAYER.with(()->p),new Snapshot(TwrBot.MAX_BOTS.get(),BotDatabase.dimension(level),all.size(),bots,warehouses,List.copyOf(groups),db.storageGroups(owner,BotDatabase.dimension(level)).stream().map(g->new GroupRow(g.name(),g.members())).toList(),db.defaultTarget(owner,BotDatabase.dimension(level)),message));
     }
     static void encode(Snapshot s,FriendlyByteBuf b) {
         b.m_130130_(s.limit); b.m_130072_(s.dimension,256); b.m_130130_(s.totalWarehouses);
         b.m_130130_(s.bots.size());
         for(var r:s.bots) {
-            b.m_130072_(r.name,32); b.m_130072_(r.status,256); b.writeBoolean(r.local); b.writeBoolean(r.loaded);
+            b.m_130072_(r.name,32); b.m_130072_(r.status.length()>256?r.status.substring(0,256):r.status,256); b.writeBoolean(r.local); b.writeBoolean(r.loaded);
             b.m_130072_(r.dimension,256); b.writeBoolean(r.pos!=null); if(r.pos!=null)b.m_130064_(r.pos);
             b.writeFloat(r.health); b.writeFloat(r.maxHealth);
             b.m_130130_(r.cargo.size());
@@ -126,6 +127,9 @@ final class MenuNetwork {
             b.m_130072_(group.name,32);b.m_130130_(group.members.size());
             for(var member:group.members)b.m_130072_(member,1800);
         }
+        b.m_130130_(s.storageGroups.size());
+        for(var group:s.storageGroups){b.m_130072_(group.name,32);b.m_130130_(group.members.size());for(var member:group.members)b.m_130072_(member,32);}
+        b.m_130072_(s.defaultStorage,33);
         b.m_130072_(s.message.length()>1024?s.message.substring(0,1024):s.message,1024);
     }
     static Snapshot decode(FriendlyByteBuf b) {
@@ -166,7 +170,18 @@ final class MenuNetwork {
             for(int j=0;j<count;j++)members.add(b.m_130136_(1800));
             groups.add(new GroupRow(name,ItemGroups.validateMembers(members)));
         }
-        return new Snapshot(limit,dim,total,List.copyOf(bots),List.copyOf(warehouses),List.copyOf(groups),b.m_130136_(1024));
+        int storageCount=b.m_130242_();
+        if(storageCount<0||storageCount>BotDatabase.MAX_STORAGE_GROUPS)throw new IllegalArgumentException("Invalid storage group count");
+        List<GroupRow> storage=new ArrayList<>();
+        for(int i=0;i<storageCount;i++){
+            String storageName=b.m_130136_(32);int count=b.m_130242_();
+            if(count<1||count>BotDatabase.MAX_STORAGE_MEMBERS)throw new IllegalArgumentException("Invalid storage group size");
+            List<String> members=new ArrayList<>();for(int j=0;j<count;j++)members.add(BotDatabase.name(b.m_130136_(32)));
+            storage.add(new GroupRow(BotDatabase.name(storageName),List.copyOf(members)));
+        }
+        String defaultStorage=b.m_130136_(33);
+        if(!defaultStorage.isEmpty()&&!defaultStorage.matches("@?[a-z0-9_-]{1,32}"))throw new IllegalArgumentException("Invalid default storage");
+        return new Snapshot(limit,dim,total,List.copyOf(bots),List.copyOf(warehouses),List.copyOf(groups),List.copyOf(storage),defaultStorage,b.m_130136_(1024));
     }
 }
 

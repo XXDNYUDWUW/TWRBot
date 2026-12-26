@@ -105,5 +105,15 @@
   "screen.twrbot.gather_auto_hint": "以任務開始時機器人位置為中心",
   "screen.twrbot.gather_center": "中心座標",
   "screen.twrbot.gather_invalid": "請輸入有效座標、半徑、方塊 ID/標籤和數量",
-  "screen.twrbot.tree_count": "樹木數量 (1–128)"
+  "screen.twrbot.tree_count": "樹木數量 (1–128)",
+  "screen.twrbot.storage_groups": "容器組",
+  "screen.twrbot.storage_group": "容器組",
+  "screen.twrbot.storage_members": "倉庫名稱（逗號分隔）",
+  "screen.twrbot.add_container": "新增容器",
+  "screen.twrbot.remove_container": "移除容器",
+  "screen.twrbot.set_default": "設為預設",
+  "screen.twrbot.clear_default": "清除預設",
+  "screen.twrbot.storage_delete": "刪除此容器組？再次點擊移除",
+  "screen.twrbot.storage_scope": "目前存檔與維度",
+  "screen.twrbot.default_storage": "預設儲存：%s"
 }

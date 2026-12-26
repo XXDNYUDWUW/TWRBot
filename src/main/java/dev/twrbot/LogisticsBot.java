@@ -32,7 +32,10 @@ public final class LogisticsBot extends PathfinderMob {
     final TaskQueue queue=new TaskQueue();
     ItemStack tool=ItemStack.f_41583_;
     private HarvestWork gather;
-    private enum Mode { IDLE,FOLLOW,LOAD,DELIVER,SORT_LOAD,SORT_DELIVER,GATHER }
+    private GatherService gatherService;
+    private DepositSession deposit;
+    private int serviceSteps,returnAttempts;
+    private enum Mode { IDLE,FOLLOW,LOAD,DELIVER,SORT_LOAD,SORT_DELIVER,GATHER,GATHER_SERVICE }
     private Mode mode=Mode.IDLE;
     private String source,target;
     private ResourceLocation item;
@@ -56,17 +59,80 @@ public final class LogisticsBot extends PathfinderMob {
         String route=(mode==Mode.LOAD || mode==Mode.SORT_LOAD)?" -> "+source:
             (mode==Mode.DELIVER || mode==Mode.SORT_DELIVER)?" -> "+target:"";
         String work=mode==Mode.GATHER && gather!=null?gather.status(tool):mode+sorting+route;
+        if(mode==Mode.GATHER_SERVICE&&gatherService!=null&&gather!=null)
+            work="GATHER "+gatherService.phase()+" "+(deposit==null?"":deposit.status())+"; "+gather.status(tool);
+        if(mode==Mode.DELIVER&&deposit!=null)work="DELIVER "+deposit.status();
         return work+"; cargo "+(empty()?"empty":"loaded")+"; queue "+queue.list().size()+(queue.paused()?" (paused)":"");
     }
     void sort(String source) {
         if(!empty()) throw new IllegalArgumentException("Recover or deliver existing cargo first");
         clearMotion(); this.source=source; target=null; sortedItems=0; ticks=0; skippedTargets.clear(); unreachableTargets.clear(); mode=Mode.SORT_LOAD;
     }
-    private void clearMotion() { longRoute.reset();mode=Mode.IDLE; m_21573_().m_26573_(); }
+    private void clearMotion() { gather=null;gatherService=null;deposit=null;longRoute.reset();mode=Mode.IDLE; m_21573_().m_26573_(); }
     void stop() { clearMotion(); queue.pause(); }
     void gather(HarvestWork job) {
         // Gathering may append to existing cargo; the work loop checks remaining capacity.
         clearMotion(); gather=job; mode=Mode.GATHER; ticks=0;
+    }
+    void startGatherUnload(ServerPlayer player){
+        if(gather==null)return;
+        gather.suspendPath(this);
+        gatherService=new GatherService(m_20183_());deposit=null;serviceSteps=returnAttempts=0;
+        longRoute.reset();m_21573_().m_26573_();mode=Mode.GATHER_SERVICE;ticks=0;
+        player.m_213846_(Component.m_237113_("[TWRBot "+botName+"] Cargo needs unloading; going to default storage"));
+    }
+    private void blockGather(ServerPlayer p,String reason){
+        gatherService.block();queue.pause();deposit=null;longRoute.reset();m_21573_().m_26573_();
+        MenuNetwork.feedback(p,"["+botName+"] "+reason+"; gather and queue paused. Fix storage and Resume.");
+    }
+    void resumeQueue(){
+        queue.resume();
+        if(mode==Mode.GATHER_SERVICE&&gatherService!=null&&gatherService.phase()==GatherService.Phase.BLOCKED){
+            gatherService.resume();serviceSteps=returnAttempts=0;deposit=null;longRoute.reset();m_21573_().m_26573_();
+        }
+    }
+    void recoverCargo(){
+        if(mode==Mode.GATHER_SERVICE&&gatherService!=null){
+            gatherService.block();queue.pause();deposit=null;longRoute.reset();m_21573_().m_26573_();
+        }else stop();
+        for(int i=0;i<cargo.getSlots();i++){var stack=cargo.extractItem(i,64,false);if(!stack.m_41619_())m_19983_(stack);}
+    }
+    private void tickGatherService(ServerLevel l,ServerPlayer p){
+        var service=gatherService;
+        if(service==null||gather==null){fail(p,"Gather service unavailable");return;}
+        if(service.phase()==GatherService.Phase.BLOCKED)return;
+        if(service.phase()==GatherService.Phase.UNLOAD){
+            if(empty()){
+                service.returning();deposit=null;longRoute.reset();m_21573_().m_26573_();serviceSteps=returnAttempts=0;return;
+            }
+            var db=BotDatabase.get(l.m_7654_());
+            String destination=db.defaultTarget(owner,BotDatabase.dimension(l));
+            if(destination.isBlank()){blockGather(p,"No default storage configured");return;}
+            if(deposit==null||!deposit.selector().equals(destination)){
+                m_21573_().m_26573_();deposit=new DepositSession(destination,null);
+            }
+            var result=deposit.tick(this,l,p,db);
+            if(result==DepositSession.Result.BLOCKED){blockGather(p,deposit.reason());return;}
+            if(result==DepositSession.Result.COMPLETE){
+                service.returning();deposit=null;longRoute.reset();serviceSteps=returnAttempts=0;
+            }
+            return;
+        }
+        var origin=service.origin;double d=m_20238_(Vec3.m_82512_(origin));
+        if(d<=9&&l.m_46749_(origin)){
+            longRoute.reset();m_21573_().m_26573_();gatherService=null;deposit=null;mode=Mode.GATHER;ticks=0;
+            return;
+        }
+        if(++serviceSteps>600){blockGather(p,"Return route timed out");return;}
+        if(d>32*32){
+            if(!longRoute.advance(this,l,origin))blockGather(p,"Unable to return to gathering area");
+            return;
+        }
+        longRoute.reset();
+        if(!m_21573_().m_26571_())return;
+        if(++returnAttempts>5){blockGather(p,"Unable to return to gathering area");return;}
+        var path=m_21573_().m_7864_(origin,1);
+        if(path!=null&&path.m_77403_())m_21573_().m_26536_(path,1);
     }
     private void startQueued(ServerPlayer player) {
         var task=queue.next(); if(task==null)return;
@@ -78,12 +144,12 @@ public final class LogisticsBot extends PathfinderMob {
     void follow() { stop(); mode=Mode.FOLLOW; }
     void haul(String source,String target,ResourceLocation item,int amount) {
         if(!empty()) throw new IllegalArgumentException("Recover or deliver existing cargo first");
-        this.source=source; this.target=target; this.item=item; this.amount=amount;
+        clearMotion();this.source=source; this.target=target; this.item=item; this.amount=amount;
         ticks=0; mode=Mode.LOAD; m_21573_().m_26573_();
     }
     void deliver(String target) {
         if(empty()) throw new IllegalArgumentException("Cargo is empty");
-        this.target=target; ticks=0; mode=Mode.DELIVER; m_21573_().m_26573_();
+        clearMotion();this.source=null;this.target=target; ticks=0; mode=Mode.DELIVER; m_21573_().m_26573_();
     }
     static IItemHandler handler(ServerLevel level,ServerPlayer player,BlockPos pos) {
         if(!level.m_46749_(pos) || !level.m_7966_(player,pos)) return null;
@@ -191,6 +257,14 @@ public final class LogisticsBot extends PathfinderMob {
             gather.tick(this,level,player);
             return;
         }
+        if(mode==Mode.GATHER_SERVICE){tickGatherService(level,player);return;}
+        if(mode==Mode.DELIVER){
+            if(deposit==null)deposit=new DepositSession(target,source);
+            var result=deposit.tick(this,level,player,BotDatabase.get(level.m_7654_()));
+            if(result==DepositSession.Result.COMPLETE)finish(player,"Delivery complete");
+            else if(result==DepositSession.Result.BLOCKED)fail(player,deposit.reason()+"; remaining cargo preserved");
+            return;
+        }
         if(mode==Mode.FOLLOW) {
             if(m_20238_(player.m_20182_())>9) m_21573_().m_5624_(player,1);
             else m_21573_().m_26573_();
@@ -241,9 +315,9 @@ public final class LogisticsBot extends PathfinderMob {
         } else if(mode==Mode.SORT_DELIVER) {
             sortDeliver(level,player,db,w,h);
         } else if(mode==Mode.LOAD) {
-            var dest=db.warehouse(owner,target);
-            if(dest==null || !dest.dimension().equals(BotDatabase.dimension(level)) ||
-               !dest.accepts(new ItemStack(ForgeRegistries.ITEMS.getValue(item)))) {
+            var dests=db.targets(owner,BotDatabase.dimension(level),target);
+            var sampleItem=new ItemStack(ForgeRegistries.ITEMS.getValue(item));
+            if(dests.stream().noneMatch(dest->!dest.name().equals(source)&&dest.accepts(sampleItem))) {
                 fail(player,"Target rule changed or destination unavailable"); return;
             }
             int remaining=amount;
@@ -259,18 +333,6 @@ public final class LogisticsBot extends PathfinderMob {
             }
             if(empty()) { fail(player,"No requested items available"); return; }
             mode=Mode.DELIVER; ticks=0;
-        } else {
-            for(int i=0;i<cargo.getSlots();i++) {
-                ItemStack stack=cargo.getStackInSlot(i);
-                if(stack.m_41619_() || !w.accepts(stack)) continue;
-                int can=stack.m_41613_()-ItemHandlerHelper.insertItem(h,stack,true).m_41613_();
-                if(can<=0) continue;
-                ItemStack got=cargo.extractItem(i,can,false);
-                ItemStack rest=ItemHandlerHelper.insertItem(h,got,false);
-                if(!rest.m_41619_()) cargo.insertItem(i,rest,false);
-            }
-            if(empty()) finish(player,"Delivery complete");
-            else fail(player,"Destination full or rule rejected cargo; remaining cargo preserved");
         }
         var be=level.m_7702_(w.pos()); if(be!=null) be.m_6596_();
     }
